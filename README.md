@@ -29,26 +29,26 @@ The platform combines a web-based management application, a mobile application, 
 
 ## Platform Components
 
-| Component | Directory | Description | Technology |
-|:--|:--|:--|:--|
-| **Web Application** | `frontend/` | Restaurant management dashboard | Next.js, React, TypeScript |
-| **Backend API** | `backend/` | REST API and real-time services | Node.js, Fastify, TypeScript |
-| **Mobile Application** | `bombay_app/` | Mobile restaurant application | Flutter, Dart |
-| **Print Agent** | `print-agent/` | Local printer integration | Node.js, TypeScript |
+| Component              | Directory      | Description                     | Technology                   |
+| :--------------------- | :------------- | :------------------------------ | :--------------------------- |
+| **Web Application**    | `frontend/`    | Restaurant management dashboard | Next.js, React, TypeScript   |
+| **Backend API**        | `backend/`     | REST API and real-time services | Node.js, Fastify, TypeScript |
+| **Mobile Application** | `bombay_app/`  | Mobile restaurant application   | Flutter, Dart                |
+| **Print Agent**        | `print-agent/` | Local printer integration       | Node.js, TypeScript          |
 
 ## Features
 
-| Module | Capabilities |
-|:--|:--|
-| **Point of Sale** | Restaurant billing and order workflows |
-| **Order Management** | Manage and track restaurant orders |
-| **Table Management** | Organize restaurant tables and operations |
-| **Kitchen Management** | Support kitchen order workflows |
-| **Menu Management** | Manage restaurant menu operations |
-| **Customer Management** | Customer-related workflows |
-| **Dashboard & Reports** | Access operational insights and reports |
-| **Restaurant Settings** | Manage configuration and onboarding |
-| **Printer Integration** | Connect local printers through a dedicated print agent |
+| Module                      | Capabilities                                             |
+| :-------------------------- | :------------------------------------------------------- |
+| **Point of Sale**           | Restaurant billing and order workflows                   |
+| **Order Management**        | Manage and track restaurant orders                       |
+| **Table Management**        | Organize restaurant tables and operations                |
+| **Kitchen Management**      | Support kitchen order workflows                          |
+| **Menu Management**         | Manage restaurant menu operations                        |
+| **Customer Management**     | Customer-related workflows                               |
+| **Dashboard & Reports**     | Access operational insights and reports                  |
+| **Restaurant Settings**     | Manage configuration and onboarding                      |
+| **Printer Integration**     | Connect local printers through a dedicated print agent   |
 | **Real-time Communication** | WebSocket-based communication between connected services |
 
 ## Architecture
@@ -295,19 +295,22 @@ Bombay Desk is under active development. Features, APIs and workflows may evolve
 
 **Proprietary – All Rights Reserved.**
 
-Copyright © 2026 Bombay Desk.
+Copyright © 2026 Abhijeet Kulkarni.  
+Copyright © 2026 Creonox Technologies.
 
-This repository and its contents are proprietary. Unauthorized copying, reproduction, modification, distribution, sublicensing or commercial use of any part of this software is prohibited without prior written permission from the copyright owner.
+Bombay Desk and its associated source code, documentation, designs, assets and related materials are proprietary and confidential.
+
+Unauthorized copying, reproduction, modification, distribution, sublicensing or commercial use of any part of this software is prohibited without prior written permission from the copyright holders.
 
 Third-party dependencies remain subject to their respective licenses.
 
----
+See [LICENSE](LICENSE) for the complete license terms.
 
 <div align="center">
 
 **BOMBAY DESK**
 
-*Run your restaurant without the chaos.*
+_Run your restaurant without the chaos._
 
 Built for modern restaurant operations.
 
