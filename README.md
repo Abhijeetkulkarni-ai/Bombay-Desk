@@ -58,6 +58,7 @@ The repository contains four main applications:
                     ┌─────────▼─────────┐
                     │ Physical Printers │
                     └───────────────────┘
+```
 
 ## Technology Stack
 
@@ -197,4 +198,13 @@ Bombay Desk is under active development. Features, APIs, and workflows may evolv
 
 ## License
 
-No license has been added yet. All rights reserved unless a license is explicitly provided.
+**Proprietary – All Rights Reserved.**
+
+Copyright © 2026 Bombay Desk.
+
+This repository and its contents are proprietary. Unauthorized copying,
+reproduction, modification, distribution, sublicensing, or commercial use
+of any part of this software is prohibited without prior written permission
+from the copyright owner.
+
+Third-party dependencies remain subject to their respective licenses.
