@@ -1,0 +1,56 @@
+name: bombay_app
+
+description: >
+  Bombay Desk is a modern restaurant point-of-sale and management
+  application designed to help restaurants manage orders, tables,
+  kitchen operations, menus, customers, payments, reports, and
+  connected printing from one simple workspace.
+
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Flutter UI
+  cupertino_icons: ^1.0.8
+
+  # Navigation
+  go_router: ^18.0.1
+
+  # State Management
+  flutter_riverpod: ^3.4.3
+
+  # Authentication & Backend
+  supabase_flutter: ^2.17.2
+
+  # REST API
+  http: ^1.6.0
+
+  # Real-time communication
+  web_socket_channel: ^3.0.3
+
+  # Local storage
+  shared_preferences: ^2.5.5
+  flutter_svg: ^2.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    # Bombay Desk Splash Screen
+    - assets/splash/bombay_splash_background.png
+    - assets/splash/bombay_splash_background.jpg
+    - assets/splash/background.png
+    - assets/splash/bombay_desk_logo.png

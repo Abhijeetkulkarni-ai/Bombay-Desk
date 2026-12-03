@@ -1,0 +1,37 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.next/
+dist/
+build/
+coverage/
+.pytest_cache/
+.mypy_cache/
+frontend/.git
+print-agent.zip
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Flutter generated files
+bombay_app/build/
+bombay_app/.dart_tool/
+bombay_app/.widget_preview/
+bombay_app/.flutter-plugins
+bombay_app/.flutter-plugins-dependencies
+
+# Android generated files
+bombay_app/android/.gradle/
+bombay_app/android/app/build/
+
+# IDE
+.idea/
+.vscode/
