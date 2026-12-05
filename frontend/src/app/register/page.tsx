@@ -621,4 +621,4 @@ export default function RegisterPage() {
       </div>
     </main>
   );
-}f
+}

@@ -1,10 +1,10 @@
+
 import type {
   FastifyInstance,
   FastifyRequest,
 } from "fastify";
 
 import { createClient } from "@supabase/supabase-js";
-
 import { env } from "../config/env.js";
 
 /* -------------------------------------------------------------------------- */
@@ -29,17 +29,11 @@ const supabaseAdmin = createClient(
 function getBearerToken(
   request: FastifyRequest,
 ): string | null {
-  const authorization =
-    request.headers.authorization;
+  const authorization = request.headers.authorization;
 
-  if (!authorization) {
-    return null;
-  }
+  if (!authorization) return null;
 
-  const match =
-    authorization.match(
-      /^Bearer\s+(.+)$/i,
-    );
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
 
   return match?.[1] ?? null;
 }
@@ -47,22 +41,21 @@ function getBearerToken(
 async function getAuthenticatedUser(
   request: FastifyRequest,
 ) {
-  const token =
-    getBearerToken(request);
+  const token = getBearerToken(request);
 
-  if (!token) {
-    return null;
-  }
+  if (!token) return null;
 
   const {
     data: { user },
     error,
-  } =
-    await supabaseAdmin.auth.getUser(
-      token,
-    );
+  } = await supabaseAdmin.auth.getUser(token);
 
   if (error || !user) {
+    request.log.warn(
+      { error },
+      "Authentication verification failed",
+    );
+
     return null;
   }
 
@@ -76,346 +69,240 @@ async function getAuthenticatedUser(
 export async function authRoutes(
   app: FastifyInstance,
 ) {
-  /* ------------------------------------------------------------------------ */
-  /* GET /auth/me                                                             */
-  /* ------------------------------------------------------------------------ */
+  app.get("/auth/me", async (request, reply) => {
+    try {
+      /* -------------------------------------------------------------------- */
+      /* 1. Authenticate                                                      */
+      /* -------------------------------------------------------------------- */
 
-  app.get(
-    "/auth/me",
-    async (
-      request,
-      reply,
-    ) => {
-      try {
-        /* ------------------------------------------------------------------ */
-        /* Authenticate                                                        */
-        /* ------------------------------------------------------------------ */
+      const user = await getAuthenticatedUser(request);
 
-        const user =
-          await getAuthenticatedUser(
-            request,
-          );
+      if (!user) {
+        return reply.code(401).send({
+          success: false,
+          message: "Invalid or expired authentication session.",
+        });
+      }
 
-        if (!user) {
-          return reply.code(401).send({
-            success: false,
-            message:
-              "Invalid or expired authentication session.",
-          });
-        }
+      /* -------------------------------------------------------------------- */
+      /* 2. Load profile and membership concurrently                         */
+      /* -------------------------------------------------------------------- */
 
-        /* ------------------------------------------------------------------ */
-        /* Profile                                                             */
-        /* ------------------------------------------------------------------ */
-
-        const {
-          data: profile,
-          error: profileError,
-        } =
-          await supabaseAdmin
+      const [profileResult, membershipResult] =
+        await Promise.all([
+          supabaseAdmin
             .from("profiles")
             .select("*")
             .eq("id", user.id)
-            .maybeSingle();
+            .maybeSingle(),
 
-        if (profileError) {
-          request.log.error(
-            profileError,
-            "Failed to load profile",
-          );
-
-          return reply.code(500).send({
-            success: false,
-            message:
-              "Unable to load your profile.",
-          });
-        }
-
-        /* ------------------------------------------------------------------ */
-        /* Restaurant membership                                              */
-        /* ------------------------------------------------------------------ */
-
-        const {
-          data: membership,
-          error:
-            membershipError,
-        } =
-          await supabaseAdmin
+          supabaseAdmin
             .from("restaurant_members")
-            .select(
-              `
-                id,
-                restaurant_id,
-                user_id,
-                role,
-                is_active
-              `,
-            )
-            .eq(
-              "user_id",
-              user.id,
-            )
-            .eq(
-              "is_active",
-              true,
-            )
-            .order(
-              "created_at",
-              {
-                ascending: true,
-              },
-            )
+            .select(`
+              id,
+              restaurant_id,
+              user_id,
+              role,
+              is_active
+            `)
+            .eq("user_id", user.id)
+            .eq("is_active", true)
+            .order("created_at", {
+              ascending: true,
+            })
             .limit(1)
-            .maybeSingle();
+            .maybeSingle(),
+        ]);
 
-        if (membershipError) {
-          request.log.error(
-            membershipError,
-            "Failed to load restaurant membership",
-          );
+      /*
+       * Profile is optional for workspace resolution.
+       * A profile lookup failure must not prevent an authenticated
+       * user with a valid restaurant membership from loading the POS.
+       */
+      let profile = profileResult.data ?? null;
 
-          return reply.code(500).send({
-            success: false,
-            message:
-              "Unable to load restaurant membership.",
-          });
-        }
+      if (profileResult.error) {
+        request.log.warn(
+          profileResult.error,
+          "Profile lookup failed; continuing without profile",
+        );
 
-        /* ------------------------------------------------------------------ */
-        /* No restaurant yet                                                   */
-        /* ------------------------------------------------------------------ */
+        profile = null;
+      }
 
-        if (!membership) {
-          return reply.send({
-            success: true,
-
-            data: {
-              user: {
-                id: user.id,
-                email:
-                  user.email ?? null,
-                phone:
-                  user.phone ?? null,
-                metadata:
-                  user.user_metadata ?? {},
-                createdAt:
-                  user.created_at,
-              },
-
-              profile:
-                profile ?? null,
-
-              restaurant:
-                null,
-
-              membership:
-                null,
-
-              branches: [],
-
-              activeBranch:
-                null,
-            },
-          });
-        }
-
-        /* ------------------------------------------------------------------ */
-        /* Restaurant                                                          */
-        /* ------------------------------------------------------------------ */
-
-        const {
-          data: restaurant,
-          error:
-            restaurantError,
-        } =
-          await supabaseAdmin
-            .from("restaurants")
-            .select(
-              `
-                id,
-                name,
-                slug,
-                phone,
-                email,
-                address,
-                city,
-                state,
-                country,
-                currency,
-                timezone,
-                logo_url,
-                is_active
-              `,
-            )
-            .eq(
-              "id",
-              membership.restaurant_id,
-            )
-            .maybeSingle();
-
-        if (restaurantError) {
-          request.log.error(
-            restaurantError,
-            "Failed to load restaurant",
-          );
-
-          return reply.code(500).send({
-            success: false,
-            message:
-              "Unable to load restaurant.",
-          });
-        }
-
-        if (!restaurant) {
-          return reply.code(404).send({
-            success: false,
-            message:
-              "Your restaurant could not be found.",
-          });
-        }
-
-        /* ------------------------------------------------------------------ */
-        /* Branches                                                            */
-        /* ------------------------------------------------------------------ */
-
-        const {
-          data: branches,
-          error:
-            branchesError,
-        } =
-          await supabaseAdmin
-            .from("branches")
-            .select(
-              `
-                id,
-                restaurant_id,
-                name,
-                code,
-                phone,
-                address,
-                city,
-                state,
-                pincode,
-                is_active
-              `,
-            )
-            .eq(
-              "restaurant_id",
-              restaurant.id,
-            )
-            .eq(
-              "is_active",
-              true,
-            )
-            .order(
-              "created_at",
-              {
-                ascending: true,
-              },
-            );
-
-        if (branchesError) {
-          request.log.error(
-            branchesError,
-            "Failed to load branches",
-          );
-
-          return reply.code(500).send({
-            success: false,
-            message:
-              "Unable to load restaurant branches.",
-          });
-        }
-
-        const activeBranches =
-          branches ?? [];
-
-        /* ------------------------------------------------------------------ */
-        /* Active branch                                                       */
-        /* ------------------------------------------------------------------ */
-
-        let activeBranch =
-          activeBranches[0] ??
-          null;
-
-        /*
-         * If the client supplies an active branch,
-         * use it only when it belongs to the
-         * authenticated user's restaurant.
-         */
-        const requestedBranchId =
-          request.headers[
-            "x-branch-id"
-          ];
-
-        if (
-          typeof requestedBranchId ===
-            "string" &&
-          requestedBranchId
-        ) {
-          const requestedBranch =
-            activeBranches.find(
-              (branch) =>
-                branch.id ===
-                requestedBranchId,
-            );
-
-          if (requestedBranch) {
-            activeBranch =
-              requestedBranch;
-          }
-        }
-
-        /* ------------------------------------------------------------------ */
-        /* Response                                                            */
-        /* ------------------------------------------------------------------ */
-
-        return reply.send({
-          success: true,
-
-          data: {
-            user: {
-              id: user.id,
-
-              email:
-                user.email ?? null,
-
-              phone:
-                user.phone ?? null,
-
-              metadata:
-                user.user_metadata ??
-                {},
-
-              createdAt:
-                user.created_at,
-            },
-
-            profile:
-              profile ?? null,
-
-            restaurant,
-
-            membership,
-
-            branches:
-              activeBranches,
-
-            activeBranch,
-          },
-        });
-      } catch (error) {
+      if (membershipResult.error) {
         request.log.error(
-          error,
-          "Auth /me error",
+          membershipResult.error,
+          "Failed to load restaurant membership",
         );
 
         return reply.code(500).send({
           success: false,
-          message:
-            "Unable to load authenticated account.",
+          message: "Unable to load restaurant membership.",
         });
       }
-    },
-  );
+
+      const membership = membershipResult.data;
+
+      /* -------------------------------------------------------------------- */
+      /* 3. No restaurant membership                                          */
+      /* -------------------------------------------------------------------- */
+
+      if (!membership) {
+        return reply.send({
+          success: true,
+          data: {
+            user: {
+              id: user.id,
+              email: user.email ?? null,
+              phone: user.phone ?? null,
+              metadata: user.user_metadata ?? {},
+              createdAt: user.created_at,
+            },
+            profile,
+            restaurant: null,
+            membership: null,
+            branches: [],
+            activeBranch: null,
+          },
+        });
+      }
+
+      /* -------------------------------------------------------------------- */
+      /* 4. Load restaurant and branches concurrently                        */
+      /* -------------------------------------------------------------------- */
+
+      const [restaurantResult, branchesResult] =
+        await Promise.all([
+          supabaseAdmin
+            .from("restaurants")
+            .select(`
+              id,
+              name,
+              slug,
+              phone,
+              email,
+              address,
+              city,
+              state,
+              country,
+              currency,
+              timezone,
+              logo_url,
+              is_active
+            `)
+            .eq("id", membership.restaurant_id)
+            .eq("is_active", true)
+            .maybeSingle(),
+
+          supabaseAdmin
+            .from("branches")
+            .select(`
+              id,
+              restaurant_id,
+              name,
+              code,
+              phone,
+              address,
+              city,
+              state,
+              pincode,
+              is_active
+            `)
+            .eq("restaurant_id", membership.restaurant_id)
+            .eq("is_active", true)
+            .order("created_at", {
+              ascending: true,
+            }),
+        ]);
+
+      if (restaurantResult.error) {
+        request.log.error(
+          restaurantResult.error,
+          "Failed to load restaurant",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to load restaurant.",
+        });
+      }
+
+      if (!restaurantResult.data) {
+        return reply.code(404).send({
+          success: false,
+          message: "Your active restaurant could not be found.",
+        });
+      }
+
+      if (branchesResult.error) {
+        request.log.error(
+          branchesResult.error,
+          "Failed to load branches",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to load restaurant branches.",
+        });
+      }
+
+      const restaurant = restaurantResult.data;
+      const activeBranches = branchesResult.data ?? [];
+
+      /* -------------------------------------------------------------------- */
+      /* 5. Resolve active branch                                             */
+      /* -------------------------------------------------------------------- */
+
+      let activeBranch = activeBranches[0] ?? null;
+
+      const requestedBranchId =
+        request.headers["x-branch-id"];
+
+      if (
+        typeof requestedBranchId === "string" &&
+        requestedBranchId
+      ) {
+        const requestedBranch = activeBranches.find(
+          (branch) => branch.id === requestedBranchId,
+        );
+
+        if (requestedBranch) {
+          activeBranch = requestedBranch;
+        }
+      }
+
+      /* -------------------------------------------------------------------- */
+      /* 6. Response                                                          */
+      /* -------------------------------------------------------------------- */
+
+      return reply.send({
+        success: true,
+        data: {
+          user: {
+            id: user.id,
+            email: user.email ?? null,
+            phone: user.phone ?? null,
+            metadata: user.user_metadata ?? {},
+            createdAt: user.created_at,
+          },
+          profile,
+          restaurant,
+          membership,
+          branches: activeBranches,
+          activeBranch,
+        },
+      });
+    } catch (error) {
+      request.log.error(
+        error,
+        "Auth /me error",
+      );
+
+      return reply.code(500).send({
+        success: false,
+        message: "Unable to load authenticated account.",
+      });
+    }
+  });
 }

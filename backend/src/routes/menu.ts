@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createClient } from "@supabase/supabase-js";
 import { env } from "../config/env.js";
-
+import { getRedis } from "../config/redis.js";
 const db = createClient(env.supabaseUrl, env.supabaseServiceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
@@ -78,10 +78,7 @@ const str = (v: unknown) =>
   typeof v === "string" && v.trim() ? v.trim() : null;
 
 const typeOf = (v: unknown): "veg" | "non_veg" =>
-  v === "non_veg" ||
-  v === "Non-Veg" ||
-  v === "non-veg" ||
-  v === "nonveg"
+  v === "non_veg" || v === "Non-Veg" || v === "non-veg" || v === "nonveg"
     ? "non_veg"
     : "veg";
 
@@ -118,7 +115,27 @@ function statusFor(error: unknown) {
   const message = error instanceof Error ? error.message : String(error ?? "");
   return /Authorization|session|Invalid or expired/i.test(message) ? 401 : 500;
 }
+const MENU_CACHE_TTL = 60;
 
+function menuCacheKey(restaurantId: string, branchId: string) {
+  return `menu:${restaurantId}:${branchId}`;
+}
+
+async function invalidateMenuCache(
+  restaurantId: string,
+  branchId: string,
+  request: FastifyRequest,
+) {
+  try {
+    const redis = await getRedis();
+
+    if (redis) {
+      await redis.del(menuCacheKey(restaurantId, branchId));
+    }
+  } catch (error) {
+    request.log.warn({ err: error }, "Menu cache invalidation failed");
+  }
+}
 export async function menuRoutes(app: FastifyInstance) {
   /* ---------------------------------------------------------------------- */
   /* GET MENU                                                               */
@@ -139,8 +156,35 @@ export async function menuRoutes(app: FastifyInstance) {
         });
       }
 
+      // Always validate branch access before reading the cache.
       const branch = await branchFor(branchId, restaurant.id);
 
+      const cacheKey = menuCacheKey(restaurant.id, branch.id);
+
+      // Redis cache lookup.
+      try {
+        const redis = await getRedis();
+
+        if (redis) {
+          const cached = await redis.get(cacheKey);
+
+          if (cached) {
+            try {
+              return reply.send(JSON.parse(cached));
+            } catch {
+              // Remove corrupted cache and fetch fresh data.
+              await redis.del(cacheKey).catch(() => undefined);
+            }
+          }
+        }
+      } catch (error) {
+        request.log.warn(
+          { err: error },
+          "Menu Redis cache read failed; using Supabase",
+        );
+      }
+
+      // Cache miss: fetch from Supabase.
       const [c, i] = await Promise.all([
         db
           .from("menu_categories")
@@ -164,12 +208,13 @@ export async function menuRoutes(app: FastifyInstance) {
       if (i.error) throw new Error(i.error.message);
 
       const items = i.data ?? [];
+
       const categories = (c.data ?? []).map((x: any) => ({
         ...x,
         item_count: items.filter((y: any) => y.category_id === x.id).length,
       }));
 
-      return reply.send({
+      const response = {
         success: true,
         branch: {
           id: branch.id,
@@ -180,10 +225,27 @@ export async function menuRoutes(app: FastifyInstance) {
         data: { categories, items },
         categories,
         items,
-      });
+      };
+
+      // Store the response in Redis for 60 seconds.
+      try {
+        const redis = await getRedis();
+
+        if (redis) {
+          await redis.set(cacheKey, JSON.stringify(response), {
+            EX: MENU_CACHE_TTL,
+          });
+        }
+      } catch (error) {
+        request.log.warn({ err: error }, "Menu Redis cache write failed");
+      }
+
+      return reply.send(response);
     } catch (e: any) {
       request.log.error(e, "GET /menu error");
+
       const message = e?.message ?? "Failed to load menu";
+
       return reply.code(statusFor(e)).send({
         success: false,
         message,
@@ -257,6 +319,7 @@ export async function menuRoutes(app: FastifyInstance) {
         .single();
 
       if (r.error) throw new Error(r.error.message);
+      await invalidateMenuCache(restaurant.id, branch.id, request);
 
       return reply.code(201).send({
         success: true,
@@ -350,7 +413,7 @@ export async function menuRoutes(app: FastifyInstance) {
         .single();
 
       if (r.error) throw new Error(r.error.message);
-
+      await invalidateMenuCache(restaurant.id, branch.id, request);
       return reply.send({
         success: true,
         message: "Category updated successfully",
@@ -394,7 +457,7 @@ export async function menuRoutes(app: FastifyInstance) {
         .eq("branch_id", branch.id);
 
       if (r.error) throw new Error(r.error.message);
-
+      await invalidateMenuCache(restaurant.id, branch.id, request);
       return reply.send({
         success: true,
         message: "Category deleted successfully",
@@ -494,13 +557,9 @@ export async function menuRoutes(app: FastifyInstance) {
           item_type: typeOf(body.item_type),
           image_url: str(body.image_url),
           is_available:
-            body.is_available === undefined
-              ? true
-              : Boolean(body.is_available),
+            body.is_available === undefined ? true : Boolean(body.is_available),
           is_popular:
-            body.is_popular === undefined
-              ? false
-              : Boolean(body.is_popular),
+            body.is_popular === undefined ? false : Boolean(body.is_popular),
           sort_order: Number(last.data?.sort_order ?? -1) + 1,
         })
         .select(itemSelect)
@@ -508,6 +567,7 @@ export async function menuRoutes(app: FastifyInstance) {
 
       if (r.error) throw new Error(r.error.message);
 
+      await invalidateMenuCache(restaurant.id, branch.id, request);
       return reply.code(201).send({
         success: true,
         message: "Menu item created successfully",
@@ -657,7 +717,7 @@ export async function menuRoutes(app: FastifyInstance) {
         .single();
 
       if (r.error) throw new Error(r.error.message);
-
+      await invalidateMenuCache(restaurant.id, branch.id, request);
       return reply.send({
         success: true,
         message: "Menu item updated successfully",
@@ -701,7 +761,7 @@ export async function menuRoutes(app: FastifyInstance) {
         .eq("branch_id", branch.id);
 
       if (r.error) throw new Error(r.error.message);
-
+      await invalidateMenuCache(restaurant.id, branch.id, request);
       return reply.send({
         success: true,
         message: "Menu item deleted successfully",
@@ -754,7 +814,7 @@ export async function menuRoutes(app: FastifyInstance) {
         .single();
 
       if (r.error) throw new Error(r.error.message);
-
+      await invalidateMenuCache(restaurant.id, branch.id, request);
       return reply.send({
         success: true,
         message: "Availability updated successfully",

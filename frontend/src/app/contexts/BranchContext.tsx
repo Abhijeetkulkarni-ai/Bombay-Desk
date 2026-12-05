@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -6,16 +7,19 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 
-import { createClient } from "@/lib/supabase/client";
+import { useAuth } from "./AuthContext";
 
 const STORAGE_KEY = "active_branch_id";
 const RESTAURANT_STORAGE_KEY = "active_restaurant_id";
+const CACHE_PREFIX = "branch_context_v1_";
+const CACHE_TTL = 10 * 60 * 1000;
 
-export type Branch = {
+type Branch = {
   id: string;
   restaurant_id?: string;
   name: string;
@@ -28,6 +32,18 @@ export type Branch = {
   is_active?: boolean;
 };
 
+type BranchCache = {
+  userId: string;
+  branches: Branch[];
+  activeBranchId: string | null;
+  expiresAt: number;
+};
+
+type WorkspaceResponse = {
+  branches: Branch[];
+  activeBranchId: string | null;
+};
+
 type BranchContextValue = {
   branches: Branch[];
   activeBranch: Branch | null;
@@ -37,229 +53,361 @@ type BranchContextValue = {
   refreshBranches: () => Promise<void>;
 };
 
-const BranchContext = createContext<BranchContextValue | null>(null);
+const BranchContext =
+  createContext<BranchContextValue | null>(null);
+
+// Deduplicate simultaneous workspace requests.
+// The token is included to prevent sharing requests across sessions.
+const workspaceRequests = new Map<
+  string,
+  Promise<WorkspaceResponse>
+>();
+
+function getCacheKey(userId: string) {
+  return `${CACHE_PREFIX}${userId}`;
+}
+
+function readCache(userId: string): BranchCache | null {
+  try {
+    const key = getCacheKey(userId);
+    const raw = sessionStorage.getItem(key);
+
+    if (!raw) return null;
+
+    const cache = JSON.parse(raw) as BranchCache;
+
+    if (
+      cache.userId !== userId ||
+      !Array.isArray(cache.branches) ||
+      typeof cache.expiresAt !== "number" ||
+      cache.expiresAt <= Date.now()
+    ) {
+      sessionStorage.removeItem(key);
+      return null;
+    }
+
+    return cache;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(
+  userId: string,
+  branches: Branch[],
+  activeBranchId: string | null,
+) {
+  try {
+    const cache: BranchCache = {
+      userId,
+      branches,
+      activeBranchId,
+      expiresAt: Date.now() + CACHE_TTL,
+    };
+
+    sessionStorage.setItem(
+      getCacheKey(userId),
+      JSON.stringify(cache),
+    );
+  } catch {
+    // Continue without caching.
+  }
+}
+
+function clearBranchStorage() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(RESTAURANT_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function getValidBranchId(
+  branches: Branch[],
+  preferredId: string | null,
+) {
+  const preferred = branches.find(
+    (branch) =>
+      branch.id === preferredId &&
+      branch.is_active !== false,
+  );
+
+  return (
+    preferred?.id ??
+    branches.find(
+      (branch) => branch.is_active !== false,
+    )?.id ??
+    null
+  );
+}
+
+async function fetchWorkspace(
+  userId: string,
+  accessToken: string,
+): Promise<WorkspaceResponse> {
+  const requestKey = `${userId}:${accessToken}`;
+
+  const existingRequest = workspaceRequests.get(requestKey);
+
+  if (existingRequest) {
+    return existingRequest;
+  }
+
+  const request = (async () => {
+    const apiUrl = (
+      process.env.NEXT_PUBLIC_API_URL ??
+      "http://localhost:4000/api/v1"
+    ).replace(/\/$/, "");
+
+    const response = await fetch(`${apiUrl}/auth/me`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      cache: "no-store",
+    });
+
+    const result = await response.json().catch(() => null);
+
+    if (response.status === 401) {
+      try {
+        sessionStorage.removeItem(getCacheKey(userId));
+      } catch {
+        // Ignore storage errors.
+      }
+
+      throw new Error("SESSION_EXPIRED");
+    }
+
+    if (!response.ok || !result?.success) {
+      throw new Error(
+        result?.message ?? "Unable to load restaurant branches.",
+      );
+    }
+
+    const workspace = result.data ?? result;
+
+    return {
+      branches: Array.isArray(workspace?.branches)
+        ? (workspace.branches as Branch[])
+        : [],
+      activeBranchId: workspace?.activeBranch?.id ?? null,
+    };
+  })();
+
+  workspaceRequests.set(requestKey, request);
+
+  try {
+    return await request;
+  } finally {
+    if (workspaceRequests.get(requestKey) === request) {
+      workspaceRequests.delete(requestKey);
+    }
+  }
+}
 
 export function BranchProvider({
   children,
 }: {
   children: ReactNode;
 }) {
+  const { user, accessToken, loading: authLoading } = useAuth();
+
   const [branches, setBranches] = useState<Branch[]>([]);
   const [activeBranchId, setActiveBranchIdState] =
     useState<string | null>(null);
   const [initialized, setInitialized] = useState(false);
+  const [currentUserId, setCurrentUserId] =
+    useState<string | null>(null);
 
-  const loadBranches = useCallback(async () => {
-    const supabase = createClient();
+  const requestVersion = useRef(0);
 
-    const {
-      data: { session },
-      error: sessionError,
-    } = await supabase.auth.getSession();
-
-    if (sessionError) {
-      throw new Error(sessionError.message);
-    }
-
-    if (!session?.access_token) {
-      setBranches([]);
-      setActiveBranchIdState(null);
-      return;
-    }
-
-    const apiUrl = (
-      process.env.NEXT_PUBLIC_API_URL ??
-      "http://localhost:4000/api/v1"
-    ).replace(/\/$/, "");
-
-    const response = await fetch(
-      `${apiUrl}/auth/me`,
-      {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        cache: "no-store",
-      },
-    );
-
-    const result = await response.json().catch(() => null);
-
-    if (response.status === 401) {
-      setBranches([]);
-      setActiveBranchIdState(null);
-      return;
-    }
-
-    if (!response.ok || !result?.success) {
-      throw new Error(
-        result?.message ??
-          "Unable to load restaurant branches.",
-      );
-    }
-
-    /*
-     * IMPORTANT:
-     *
-     * Your /auth/me response is:
-     *
-     * {
-     *   success: true,
-     *   data: {
-     *     branches: [...]
-     *     activeBranch: {...}
-     *   }
-     * }
-     *
-     * The previous context was reading result.branches directly,
-     * which produced an empty branch list and left Dashboard stuck
-     * on "Selecting branch...".
-     */
-    const workspace = result.data ?? result;
-
-    const nextBranches: Branch[] = Array.isArray(
-      workspace?.branches,
-    )
-      ? workspace.branches
-      : [];
-
-    setBranches(nextBranches);
-
-    const storedId =
-      typeof window !== "undefined"
-        ? window.localStorage.getItem(STORAGE_KEY)
-        : null;
-
-    const storedBranch = nextBranches.find(
-      (branch) =>
-        branch.id === storedId &&
-        branch.is_active !== false,
-    );
-
-    const apiActiveId =
-      workspace?.activeBranch?.id &&
-      nextBranches.some(
-        (branch) =>
-          branch.id === workspace.activeBranch.id &&
-          branch.is_active !== false,
-      )
-        ? workspace.activeBranch.id
-        : null;
-
-    const nextActiveId =
-      storedBranch?.id ??
-      apiActiveId ??
-      nextBranches.find(
-        (branch) => branch.is_active !== false,
-      )?.id ??
-      null;
-
-    setActiveBranchIdState(nextActiveId);
-
-    if (
-      typeof window !== "undefined" &&
-      nextActiveId
-    ) {
-      window.localStorage.setItem(
-        STORAGE_KEY,
-        nextActiveId,
+  const applyBranches = useCallback(
+    (
+      userId: string,
+      nextBranches: Branch[],
+      preferredId: string | null,
+      persistCache = true,
+    ) => {
+      const nextActiveId = getValidBranchId(
+        nextBranches,
+        preferredId,
       );
 
-      const selected = nextBranches.find(
-        (branch) => branch.id === nextActiveId,
-      );
+      setCurrentUserId(userId);
+      setBranches(nextBranches);
+      setActiveBranchIdState(nextActiveId);
 
-      if (selected?.restaurant_id) {
-        window.localStorage.setItem(
-          RESTAURANT_STORAGE_KEY,
-          selected.restaurant_id,
-        );
-      }
-    }
-  }, []);
+      try {
+        if (nextActiveId) {
+          localStorage.setItem(STORAGE_KEY, nextActiveId);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    setInitialized(false);
-
-    loadBranches()
-      .catch((error) => {
-        if (!cancelled) {
-          console.error(
-            "Branch context error:",
-            error,
+          const selected = nextBranches.find(
+            (branch) => branch.id === nextActiveId,
           );
+
+          if (selected?.restaurant_id) {
+            localStorage.setItem(
+              RESTAURANT_STORAGE_KEY,
+              selected.restaurant_id,
+            );
+          }
+        } else {
+          clearBranchStorage();
         }
-      })
-      .finally(() => {
-        if (!cancelled) {
+      } catch {
+        // Continue without localStorage.
+      }
+
+      if (persistCache) {
+        writeCache(userId, nextBranches, nextActiveId);
+      }
+    },
+    [],
+  );
+
+  const loadBranches = useCallback(
+    async (forceRefresh = false) => {
+      const version = ++requestVersion.current;
+
+      if (authLoading) return;
+
+      const userId = user?.id;
+      const token = accessToken;
+
+      if (!userId || !token) {
+        setCurrentUserId(null);
+        setBranches([]);
+        setActiveBranchIdState(null);
+        clearBranchStorage();
+        setInitialized(true);
+        return;
+      }
+
+      setInitialized(false);
+
+      try {
+        if (!forceRefresh) {
+          const cached = readCache(userId);
+
+          if (cached) {
+            let storedId: string | null = null;
+
+            try {
+              storedId = localStorage.getItem(STORAGE_KEY);
+            } catch {
+              // Ignore storage errors.
+            }
+
+            if (version !== requestVersion.current) return;
+
+            applyBranches(
+              userId,
+              cached.branches,
+              storedId ?? cached.activeBranchId,
+              false,
+            );
+
+            setInitialized(true);
+            return;
+          }
+        }
+
+        const workspace = await fetchWorkspace(userId, token);
+
+        if (version !== requestVersion.current) return;
+
+        let storedId: string | null = null;
+
+        try {
+          storedId = localStorage.getItem(STORAGE_KEY);
+        } catch {
+          // Ignore storage errors.
+        }
+
+        applyBranches(
+          userId,
+          workspace.branches,
+          storedId ?? workspace.activeBranchId,
+        );
+      } catch (error) {
+        if (version !== requestVersion.current) return;
+
+        if (
+          error instanceof Error &&
+          error.message === "SESSION_EXPIRED"
+        ) {
+          setBranches([]);
+          setActiveBranchIdState(null);
+          setCurrentUserId(null);
+          clearBranchStorage();
+        } else {
+          console.error("Branch context error:", error);
+        }
+      } finally {
+        if (version === requestVersion.current) {
           setInitialized(true);
         }
-      });
+      }
+    },
+    [authLoading, user, accessToken, applyBranches],
+  );
 
-    return () => {
-      cancelled = true;
-    };
+  // Initialize or refresh workspace when authentication changes.
+  useEffect(() => {
+    if (authLoading) {
+      setInitialized(false);
+      return;
+    }
+
+    void loadBranches();
+  }, [authLoading, user?.id, accessToken, loadBranches]);
+
+  const refreshBranches = useCallback(async () => {
+    await loadBranches(true);
   }, [loadBranches]);
 
-  /*
-   * Compatibility listener.
-   *
-   * Older pages can still dispatch branch-changed, but the Sidebar
-   * now calls setActiveBranch() directly.
-   */
+  // Listen for branch changes from other components.
   useEffect(() => {
     const onBranchChanged = (event: Event) => {
       const customEvent =
-        event as CustomEvent<{
-          branchId?: string;
-          restaurantId?: string;
-        }>;
+        event as CustomEvent<{ branchId?: string }>;
 
-      const branchId =
-        customEvent.detail?.branchId;
+      const branchId = customEvent.detail?.branchId;
 
-      if (!branchId) {
-        return;
-      }
+      if (!branchId) return;
 
-      const exists = branches.some(
-        (branch) =>
-          branch.id === branchId &&
-          branch.is_active !== false,
+      const branch = branches.find(
+        (item) =>
+          item.id === branchId &&
+          item.is_active !== false,
       );
 
-      if (!exists) {
-        return;
-      }
+      if (!branch) return;
 
-      setActiveBranchIdState(branchId);
+      setActiveBranchIdState(branch.id);
 
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(
-          STORAGE_KEY,
-          branchId,
-        );
+      try {
+        localStorage.setItem(STORAGE_KEY, branch.id);
 
-        const branch = branches.find(
-          (item) => item.id === branchId,
-        );
-
-        if (branch?.restaurant_id) {
-          window.localStorage.setItem(
+        if (branch.restaurant_id) {
+          localStorage.setItem(
             RESTAURANT_STORAGE_KEY,
             branch.restaurant_id,
           );
         }
+
+        if (currentUserId) {
+          writeCache(currentUserId, branches, branch.id);
+        }
+      } catch {
+        // Ignore storage errors.
       }
     };
 
-    window.addEventListener(
-      "branch-changed",
-      onBranchChanged,
-    );
+    window.addEventListener("branch-changed", onBranchChanged);
 
     return () => {
       window.removeEventListener(
@@ -267,7 +415,7 @@ export function BranchProvider({
         onBranchChanged,
       );
     };
-  }, [branches]);
+  }, [branches, currentUserId]);
 
   const setActiveBranch = useCallback(
     (branchId: string) => {
@@ -285,52 +433,42 @@ export function BranchProvider({
         return;
       }
 
-      /*
-       * Update React state FIRST.
-       *
-       * Every consumer using useBranch() will re-render immediately.
-       */
       setActiveBranchIdState(branch.id);
 
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(
-          STORAGE_KEY,
-          branch.id,
-        );
+      try {
+        localStorage.setItem(STORAGE_KEY, branch.id);
 
         if (branch.restaurant_id) {
-          window.localStorage.setItem(
+          localStorage.setItem(
             RESTAURANT_STORAGE_KEY,
             branch.restaurant_id,
           );
         }
-
-        /*
-         * Keep the event for existing pages that still use it.
-         */
-        window.dispatchEvent(
-          new CustomEvent(
-            "branch-changed",
-            {
-              detail: {
-                branchId: branch.id,
-                restaurantId:
-                  branch.restaurant_id ?? null,
-                branch,
-              },
-            },
-          ),
-        );
+      } catch {
+        // Ignore storage errors.
       }
+
+      if (currentUserId) {
+        writeCache(currentUserId, branches, branch.id);
+      }
+
+      window.dispatchEvent(
+        new CustomEvent("branch-changed", {
+          detail: {
+            branchId: branch.id,
+            restaurantId: branch.restaurant_id ?? null,
+            branch,
+          },
+        }),
+      );
     },
-    [branches],
+    [branches, currentUserId],
   );
 
   const activeBranch = useMemo(
     () =>
       branches.find(
-        (branch) =>
-          branch.id === activeBranchId,
+        (branch) => branch.id === activeBranchId,
       ) ?? null,
     [branches, activeBranchId],
   );
@@ -342,7 +480,7 @@ export function BranchProvider({
       activeBranchId,
       initialized,
       setActiveBranch,
-      refreshBranches: loadBranches,
+      refreshBranches,
     }),
     [
       branches,
@@ -350,7 +488,7 @@ export function BranchProvider({
       activeBranchId,
       initialized,
       setActiveBranch,
-      loadBranches,
+      refreshBranches,
     ],
   );
 

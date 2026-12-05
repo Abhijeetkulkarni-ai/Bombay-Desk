@@ -516,7 +516,7 @@ function ShoppingBagIcon() {
 }
 
 function ArrowIcon() {
-  return <ArrowUpRightIcon size={16} />;
+  return <ArrowUpRightIcon />;
 }
 
 function ArrowUpRightIcon() {

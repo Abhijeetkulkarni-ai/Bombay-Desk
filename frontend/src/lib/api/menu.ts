@@ -1,9 +1,20 @@
+
 import { createClient } from "@/lib/supabase/client";
 
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL ??
   "http://localhost:4000/api/v1"
 ).replace(/\/$/, "");
+
+const MENU_CACHE_TTL = 60_000;
+
+interface MenuCacheEntry {
+  data: MenuData;
+  expiresAt: number;
+}
+
+const menuCache = new Map<string, MenuCacheEntry>();
+const menuRequests = new Map<string, Promise<MenuData>>();
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                      */
@@ -90,6 +101,50 @@ interface ApiResponse<T> {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Browser menu cache                                                         */
+/* -------------------------------------------------------------------------- */
+
+function menuCacheKey(branchId: string): string {
+  return `menu:${branchId}`;
+}
+
+export function invalidateMenuCache(branchId: string): void {
+  const normalizedBranchId = branchId?.trim();
+
+  if (!normalizedBranchId) return;
+
+  const key = menuCacheKey(normalizedBranchId);
+
+  menuCache.delete(key);
+  menuRequests.delete(key);
+}
+
+export function clearMenuCache(): void {
+  menuCache.clear();
+  menuRequests.clear();
+}
+
+function getCachedMenu(branchId: string): MenuData | null {
+  const entry = menuCache.get(menuCacheKey(branchId));
+
+  if (!entry) return null;
+
+  if (Date.now() >= entry.expiresAt) {
+    menuCache.delete(menuCacheKey(branchId));
+    return null;
+  }
+
+  return entry.data;
+}
+
+function setCachedMenu(branchId: string, data: MenuData): void {
+  menuCache.set(menuCacheKey(branchId), {
+    data,
+    expiresAt: Date.now() + MENU_CACHE_TTL,
+  });
+}
+
+/* -------------------------------------------------------------------------- */
 /* Request helper                                                             */
 /* -------------------------------------------------------------------------- */
 
@@ -109,9 +164,7 @@ async function request<T>(
   }
 
   if (!session?.access_token) {
-    throw new Error(
-      "Your session has expired. Please sign in again.",
-    );
+    throw new Error("Your session has expired. Please sign in again.");
   }
 
   const response = await fetch(`${API_URL}${endpoint}`, {
@@ -187,14 +240,54 @@ function withBranchQuery(
 
 export async function getMenu(
   branchId: string,
+  options: { forceRefresh?: boolean } = {},
 ): Promise<MenuData> {
   const normalizedBranchId = requireBranchId(branchId);
+  const key = menuCacheKey(normalizedBranchId);
 
-  const response = await request<ApiResponse<MenuData>>(
-    withBranchQuery("/menu", normalizedBranchId),
-  );
+  if (!options.forceRefresh) {
+    const cached = getCachedMenu(normalizedBranchId);
 
-  return response.data;
+    if (cached) return cached;
+
+    const existingRequest = menuRequests.get(key);
+
+    if (existingRequest) return existingRequest;
+  } else {
+    invalidateMenuCache(normalizedBranchId);
+  }
+
+  const menuRequest = (async (): Promise<MenuData> => {
+    const payload = await request<ApiResponse<MenuData> | MenuData>(
+      withBranchQuery("/menu", normalizedBranchId),
+    );
+
+    const response: MenuData =
+      "categories" in payload ? payload : payload.data;
+
+    if (
+      !response ||
+      !Array.isArray(response.categories) ||
+      !Array.isArray(response.items)
+    ) {
+      console.error("Unexpected GET /menu response:", payload);
+      throw new Error("Invalid menu response received from server.");
+    }
+
+    setCachedMenu(normalizedBranchId, response);
+
+    return response;
+  })();
+
+  menuRequests.set(key, menuRequest);
+
+  try {
+    return await menuRequest;
+  } finally {
+    if (menuRequests.get(key) === menuRequest) {
+      menuRequests.delete(key);
+    }
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -208,10 +301,7 @@ export async function createCategory(
   const normalizedBranchId = requireBranchId(branchId);
 
   const response = await request<ApiResponse<MenuCategory>>(
-    withBranchQuery(
-      "/menu/categories",
-      normalizedBranchId,
-    ),
+    withBranchQuery("/menu/categories", normalizedBranchId),
     {
       method: "POST",
       body: JSON.stringify({
@@ -221,6 +311,7 @@ export async function createCategory(
     },
   );
 
+  invalidateMenuCache(normalizedBranchId);
   return response.data;
 }
 
@@ -247,6 +338,7 @@ export async function updateCategory(
     },
   );
 
+  invalidateMenuCache(normalizedBranchId);
   return response.data;
 }
 
@@ -263,10 +355,10 @@ export async function deleteCategory(
       `/menu/categories/${encodeURIComponent(id)}`,
       normalizedBranchId,
     ),
-    {
-      method: "DELETE",
-    },
+    { method: "DELETE" },
   );
+
+  invalidateMenuCache(normalizedBranchId);
 }
 
 export const deleteMenuCategory = deleteCategory;
@@ -282,10 +374,7 @@ export async function createMenuItem(
   const normalizedBranchId = requireBranchId(branchId);
 
   const response = await request<ApiResponse<MenuItem>>(
-    withBranchQuery(
-      "/menu/items",
-      normalizedBranchId,
-    ),
+    withBranchQuery("/menu/items", normalizedBranchId),
     {
       method: "POST",
       body: JSON.stringify({
@@ -295,6 +384,7 @@ export async function createMenuItem(
     },
   );
 
+  invalidateMenuCache(normalizedBranchId);
   return response.data;
 }
 
@@ -319,6 +409,7 @@ export async function updateMenuItem(
     },
   );
 
+  invalidateMenuCache(normalizedBranchId);
   return response.data;
 }
 
@@ -333,10 +424,10 @@ export async function deleteMenuItem(
       `/menu/items/${encodeURIComponent(id)}`,
       normalizedBranchId,
     ),
-    {
-      method: "DELETE",
-    },
+    { method: "DELETE" },
   );
+
+  invalidateMenuCache(normalizedBranchId);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -364,6 +455,7 @@ export async function updateMenuItemAvailability(
     },
   );
 
+  invalidateMenuCache(normalizedBranchId);
   return response.data;
 }
 
@@ -392,6 +484,7 @@ export async function updateMenuItemPopular(
     },
   );
 
+  invalidateMenuCache(normalizedBranchId);
   return response.data;
 }
 
@@ -404,13 +497,7 @@ export async function updateCategoryOrder(
   sortOrder: number,
   branchId: string,
 ): Promise<MenuCategory> {
-  return updateCategory(
-    id,
-    {
-      sort_order: sortOrder,
-    },
-    branchId,
-  );
+  return updateCategory(id, { sort_order: sortOrder }, branchId);
 }
 
 export async function updateMenuItemOrder(
@@ -418,11 +505,5 @@ export async function updateMenuItemOrder(
   sortOrder: number,
   branchId: string,
 ): Promise<MenuItem> {
-  return updateMenuItem(
-    id,
-    {
-      sort_order: sortOrder,
-    },
-    branchId,
-  );
+  return updateMenuItem(id, { sort_order: sortOrder }, branchId);
 }

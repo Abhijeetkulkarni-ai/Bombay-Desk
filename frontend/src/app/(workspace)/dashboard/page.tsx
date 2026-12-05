@@ -18,10 +18,17 @@ import {
   UserRound,
   Users,
   Utensils,
+  CreditCard,
 } from "lucide-react";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { useBranch } from "../../contexts/BranchContext";
 import { createClient } from "@/lib/supabase/client";
@@ -78,6 +85,19 @@ type DashboardData = {
   };
 };
 
+const DASHBOARD_CACHE_TTL = 30 * 1000;
+
+type DashboardCache = {
+  data: DashboardData;
+  expiresAt: number;
+};
+
+const dashboardCache = new Map<string, DashboardCache>();
+
+const dashboardRequests = new Map<
+  string,
+  Promise<DashboardData>
+>();
 /* -------------------------------------------------------------------------- */
 /* PAGE                                                                       */
 /* -------------------------------------------------------------------------- */
@@ -108,14 +128,29 @@ export default function DashboardPage() {
     initialized: branchInitialized,
   } = useBranch();
 
+  const latestBranchId = useRef(activeBranchId);
+
+  useEffect(() => {
+    latestBranchId.current = activeBranchId;
+  }, [activeBranchId]);
+
   const supabase = useMemo(() => createClient(), []);
 
   /* ------------------------------------------------------------------------ */
   /* LOAD DASHBOARD                                                           */
   /* ------------------------------------------------------------------------ */
 
+
   const loadDashboard = useCallback(
     async (isRefresh = false) => {
+      const branchId = activeBranchId;
+
+      if (!branchId) {
+        setDashboard(null);
+        setLoading(false);
+        return;
+      }
+
       try {
         if (isRefresh) {
           setRefreshing(true);
@@ -125,7 +160,7 @@ export default function DashboardPage() {
 
         setError("");
 
-        /* Get Supabase session */
+        // 1. Get authenticated session first
         const {
           data: { session },
           error: sessionError,
@@ -135,16 +170,26 @@ export default function DashboardPage() {
           throw new Error(sessionError.message);
         }
 
-        /* No session */
         if (!session?.access_token) {
           window.location.href = "/login";
           return;
         }
 
-        /* -------------------------------------------------------------- */
-        /* USER                                                            */
-        /* -------------------------------------------------------------- */
+        // 2. Create user-specific cache key
+        const cacheKey = `${session.user.id}:${branchId}:${session.access_token}`;
 
+        // 3. Use cache when this is not a manual refresh
+        if (!isRefresh) {
+          const cached = dashboardCache.get(cacheKey);
+
+          if (cached && cached.expiresAt > Date.now()) {
+            setDashboard(cached.data);
+            setError("");
+            return;
+          }
+        }
+
+        // 4. Set user name
         const metadata = session.user.user_metadata ?? {};
 
         const firstName =
@@ -157,95 +202,74 @@ export default function DashboardPage() {
 
         setUserName(firstName);
 
-        /* -------------------------------------------------------------- */
-        /* API REQUEST                                                     */
-        /* -------------------------------------------------------------- */
+        // 5. Reuse an existing request if one is running
+        let request = dashboardRequests.get(cacheKey);
 
-        const endpoint = new URL(`${API_URL}/dashboard`);
+        if (!request) {
+          const endpoint = new URL(`${API_URL}/dashboard`);
+          endpoint.searchParams.set("branch_id", branchId);
 
-        /*
-         * Always send the globally selected branch to the backend.
-         * The backend validates that this branch belongs to the
-         * authenticated restaurant.
-         */
-        if (activeBranchId) {
-          endpoint.searchParams.set(
-            "branch_id",
-            activeBranchId,
-          );
+          request = (async () => {
+            const response = await fetch(endpoint.toString(), {
+              method: "GET",
+              headers: {
+                Accept: "application/json",
+                Authorization: `Bearer ${session.access_token}`,
+              },
+              cache: "no-store",
+            });
+
+            const result = await response.json().catch(() => null);
+
+            if (response.status === 401) {
+              throw new Error("SESSION_EXPIRED");
+            }
+
+            if (!response.ok) {
+              throw new Error(
+                result?.message ?? "Unable to load dashboard.",
+              );
+            }
+
+            dashboardCache.set(cacheKey, {
+              data: result,
+              expiresAt: Date.now() + DASHBOARD_CACHE_TTL,
+            });
+
+            return result as DashboardData;
+          })();
+
+          dashboardRequests.set(cacheKey, request);
+
+          void request.finally(() => {
+            if (dashboardRequests.get(cacheKey) === request) {
+              dashboardRequests.delete(cacheKey);
+            }
+          }).catch(() => {
+            // Prevent unhandled cleanup rejection.
+          });
         }
 
-        console.log(
-          "📊 Loading dashboard:",
-          endpoint.toString(),
-          {
-            branchId: activeBranchId,
-          },
-        );
+        // 6. Wait for the shared request
+        const result = await request;
 
-        const response = await fetch(endpoint.toString(), {
-          method: "GET",
-
-          headers: {
-            Accept: "application/json",
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
-          },
-
-          cache: "no-store",
-        });
-
-        /* -------------------------------------------------------------- */
-        /* SAFE JSON                                                      */
-        /* -------------------------------------------------------------- */
-
-        let result: DashboardData | null = null;
-
-        try {
-          result =
-            (await response.json()) as DashboardData;
-        } catch {
-          result = null;
-        }
-
-        console.log("📊 Dashboard response:", {
-          status: response.status,
-          result,
-        });
-
-        /* -------------------------------------------------------------- */
-        /* SESSION EXPIRED                                                */
-        /* -------------------------------------------------------------- */
-
-        if (response.status === 401) {
-          await supabase.auth.signOut();
-
-          window.location.href = "/login";
-
+        // 7. Prevent stale results after branch changes
+        if (latestBranchId.current !== branchId) {
           return;
         }
 
-        /* -------------------------------------------------------------- */
-        /* API ERROR                                                       */
-        /* -------------------------------------------------------------- */
-
-        if (!response.ok) {
-          throw new Error(
-            result &&
-              "message" in result &&
-              typeof result.message === "string"
-              ? result.message
-              : "Unable to load dashboard.",
-          );
-        }
-
-        /* -------------------------------------------------------------- */
-        /* SUCCESS                                                        */
-        /* -------------------------------------------------------------- */
-
         setDashboard(result);
       } catch (err) {
-        console.error("❌ Dashboard error:", err);
+        if (
+          err instanceof Error &&
+          err.message === "SESSION_EXPIRED"
+        ) {
+          await supabase.auth.signOut();
+          window.location.href = "/login";
+          return;
+        }
+
+        console.error("Dashboard error:", err);
 
         setError(
           err instanceof Error
@@ -259,6 +283,7 @@ export default function DashboardPage() {
     },
     [activeBranchId, supabase],
   );
+
 
   /* ------------------------------------------------------------------------ */
   /* GLOBAL BRANCH CHANGE                                                     */
@@ -647,7 +672,7 @@ export default function DashboardPage() {
               title="Average order"
               value={formattedAverageOrder}
               helper="Average order value"
-              icon={CreditCardIcon}
+              icon={CreditCard}
             />
 
             <MetricCard
@@ -1130,8 +1155,8 @@ function SystemStatus({
       <span className="flex items-center gap-2 text-[10px] font-bold text-[#527b42]">
         <span
           className={`h-1.5 w-1.5 rounded-full ${good
-              ? "bg-[#2aa36b]"
-              : "bg-[#d59c19]"
+            ? "bg-[#2aa36b]"
+            : "bg-[#d59c19]"
             }`}
         />
 

@@ -1,11 +1,11 @@
+
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-
+import POSSocketProvider from "@/components/providers/POSSocketProvider";
 import { createClient } from "@/lib/supabase/client";
 
-import DashboardTopbar from "./Header";
 import Sidebar from "./Sidebar";
 
 export default function WorkspaceShell({
@@ -14,6 +14,7 @@ export default function WorkspaceShell({
   children: ReactNode;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [userName, setUserName] = useState("Admin");
   const [userEmail, setUserEmail] = useState<string | undefined>();
@@ -116,20 +117,20 @@ export default function WorkspaceShell({
       <Sidebar
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        collapsed={sidebarCollapsed}
+        onCollapsedChange={setSidebarCollapsed}
       />
 
-      <div className="lg:pl-[255px]">
-        <DashboardTopbar
-          userName={userName}
-          userEmail={userEmail}
-          role={role}
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          searchResults={searchResults}
-        />
-
-        <main className="min-h-[calc(100vh-72px)]">
-          {children}
+      <div
+        className={`min-h-screen transition-[padding] duration-300 ease-in-out ${sidebarCollapsed
+            ? "lg:pl-[76px]"
+            : "lg:pl-[255px]"
+          }`}
+      >
+        <main className="min-h-screen w-full">
+          <POSSocketProvider>
+            {children}
+          </POSSocketProvider>
         </main>
       </div>
     </div>

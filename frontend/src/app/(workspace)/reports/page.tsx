@@ -161,7 +161,7 @@ export default function ReportsPage() {
       const custom = event as CustomEvent<{ branchId?: string }>;
       switchBranch(
         custom.detail?.branchId ??
-          window.localStorage.getItem("active_branch_id"),
+        window.localStorage.getItem("active_branch_id"),
       );
     };
 
@@ -272,14 +272,14 @@ export default function ReportsPage() {
 
         {showReports && (
           <div className="mb-6 grid gap-3 rounded-2xl border border-[#dfe5df] bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3">
-            {[
+            {([
               ["Sales Report", "Revenue, orders, taxes and discounts", Receipt],
               ["Item Performance", "Best-selling menu items", Utensils],
               ["Category Report", "Sales performance by category", PieChart],
               ["Staff Performance", "Orders and sales by staff", Users],
               ["Inventory Report", "Inventory movement", Package],
               ["Payment Report", "Payment totals", IndianRupee],
-            ].map(([title, description, Icon]) => (
+            ] as const).map(([title, description, Icon]) => (
               <button
                 key={String(title)}
                 type="button"
@@ -333,11 +333,10 @@ export default function ReportsPage() {
                       setPeriod(item.value);
                       setShowPeriodMenu(false);
                     }}
-                    className={`w-full rounded-lg px-3 py-2 text-left text-sm ${
-                      period === item.value
+                    className={`w-full rounded-lg px-3 py-2 text-left text-sm ${period === item.value
                         ? "bg-[#edf4ee] font-semibold text-[#185c3e]"
                         : "hover:bg-[#f5f7f4]"
-                    }`}
+                      }`}
                   >
                     {item.label}
                   </button>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { BranchProvider } from "./contexts/BranchContext";
 import "./globals.css";
-
+import { AuthProvider } from "./contexts/AuthContext";
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -50,9 +50,11 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-[#f7f8f5] font-sans text-[#17211d]">
-        <BranchProvider>
-          {children}
-        </BranchProvider>
+        <AuthProvider>
+          <BranchProvider>
+            {children}
+          </BranchProvider>
+        </AuthProvider>
       </body>
     </html>
   );

@@ -35,6 +35,7 @@ import {
   getBranches,
   getKitchenSettings,
   getSettings,
+  RestaurantSettings,
   updateBranch,
   updateKitchenSettings,
   updateSettings,
@@ -202,154 +203,154 @@ const sections: {
     }>;
   }[];
 }[] = [
-  {
-    group: "Restaurant",
-    items: [
-      {
-        id: "general",
-        label: "General",
-        description:
-          "Restaurant profile and preferences",
-        icon: Store,
-      },
-      {
-        id: "branches",
-        label: "Branches",
-        description:
-          "Manage locations",
-        icon: Building2,
-      },
-      {
-        id: "business",
-        label: "Business Information",
-        description:
-          "Legal and contact details",
-        icon: FileText,
-      },
-    ],
-  },
+    {
+      group: "Restaurant",
+      items: [
+        {
+          id: "general",
+          label: "General",
+          description:
+            "Restaurant profile and preferences",
+          icon: Store,
+        },
+        {
+          id: "branches",
+          label: "Branches",
+          description:
+            "Manage locations",
+          icon: Building2,
+        },
+        {
+          id: "business",
+          label: "Business Information",
+          description:
+            "Legal and contact details",
+          icon: FileText,
+        },
+      ],
+    },
 
-  {
-    group: "Operations",
-    items: [
-      {
-        id: "pos",
-        label: "POS",
-        description:
-          "Point of sale preferences",
-        icon: Laptop,
-      },
-      {
-        id: "orders",
-        label: "Orders",
-        description:
-          "Order workflow settings",
-        icon: Utensils,
-      },
-      {
-        id: "tables",
-        label: "Tables",
-        description:
-          "Floor and table settings",
-        icon: Table2,
-      },
-      {
-        id: "kitchen",
-        label: "Kitchen",
-        description:
-          "Kitchen display settings",
-        icon: Settings2,
-      },
-    ],
-  },
+    {
+      group: "Operations",
+      items: [
+        {
+          id: "pos",
+          label: "POS",
+          description:
+            "Point of sale preferences",
+          icon: Laptop,
+        },
+        {
+          id: "orders",
+          label: "Orders",
+          description:
+            "Order workflow settings",
+          icon: Utensils,
+        },
+        {
+          id: "tables",
+          label: "Tables",
+          description:
+            "Floor and table settings",
+          icon: Table2,
+        },
+        {
+          id: "kitchen",
+          label: "Kitchen",
+          description:
+            "Kitchen display settings",
+          icon: Settings2,
+        },
+      ],
+    },
 
-  {
-    group: "Finance",
-    items: [
-      {
-        id: "tax",
-        label: "Taxes & Billing",
-        description:
-          "Tax and billing configuration",
-        icon: Receipt,
-      },
-      {
-        id: "payments",
-        label: "Payments",
-        description:
-          "Payment methods",
-        icon: CreditCard,
-      },
-      {
-        id: "receipts",
-        label: "Receipts",
-        description:
-          "Receipt and invoice settings",
-        icon: FileText,
-      },
-    ],
-  },
+    {
+      group: "Finance",
+      items: [
+        {
+          id: "tax",
+          label: "Taxes & Billing",
+          description:
+            "Tax and billing configuration",
+          icon: Receipt,
+        },
+        {
+          id: "payments",
+          label: "Payments",
+          description:
+            "Payment methods",
+          icon: CreditCard,
+        },
+        {
+          id: "receipts",
+          label: "Receipts",
+          description:
+            "Receipt and invoice settings",
+          icon: FileText,
+        },
+      ],
+    },
 
-  {
-    group: "Team",
-    items: [
-      {
-        id: "staff",
-        label: "Staff & Roles",
-        description:
-          "Manage team access",
-        icon: Users,
-      },
-      {
-        id: "permissions",
-        label: "Permissions",
-        description:
-          "Role permissions",
-        icon: ShieldCheck,
-      },
-    ],
-  },
+    {
+      group: "Team",
+      items: [
+        {
+          id: "staff",
+          label: "Staff & Roles",
+          description:
+            "Manage team access",
+          icon: Users,
+        },
+        {
+          id: "permissions",
+          label: "Permissions",
+          description:
+            "Role permissions",
+          icon: ShieldCheck,
+        },
+      ],
+    },
 
-  {
-    group: "Communication",
-    items: [
-      {
-        id: "notifications",
-        label: "Notifications",
-        description:
-          "Alerts and notifications",
-        icon: Bell,
-      },
-    ],
-  },
+    {
+      group: "Communication",
+      items: [
+        {
+          id: "notifications",
+          label: "Notifications",
+          description:
+            "Alerts and notifications",
+          icon: Bell,
+        },
+      ],
+    },
 
-  {
-    group: "Account",
-    items: [
-      {
-        id: "subscription",
-        label: "Subscription",
-        description:
-          "Plan and billing",
-        icon: WalletCards,
-      },
-      {
-        id: "security",
-        label: "Security",
-        description:
-          "Password and sessions",
-        icon: Lock,
-      },
-      {
-        id: "account",
-        label: "Account",
-        description:
-          "Your account preferences",
-        icon: KeyRound,
-      },
-    ],
-  },
-];
+    {
+      group: "Account",
+      items: [
+        {
+          id: "subscription",
+          label: "Subscription",
+          description:
+            "Plan and billing",
+          icon: WalletCards,
+        },
+        {
+          id: "security",
+          label: "Security",
+          description:
+            "Password and sessions",
+          icon: Lock,
+        },
+        {
+          id: "account",
+          label: "Account",
+          description:
+            "Your account preferences",
+          icon: KeyRound,
+        },
+      ],
+    },
+  ];
 
 function Toggle({
   checked,
@@ -366,19 +367,17 @@ function Toggle({
       onClick={() =>
         onChange(!checked)
       }
-      className={`relative h-6 w-11 rounded-full transition ${
-        checked
-          ? "bg-[#246b45]"
-          : "bg-[#d8dfd9]"
-      }`}
+      className={`relative h-6 w-11 rounded-full transition ${checked
+        ? "bg-[#246b45]"
+        : "bg-[#d8dfd9]"
+        }`}
       aria-pressed={checked}
     >
       <span
-        className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition ${
-          checked
-            ? "left-6"
-            : "left-1"
-        }`}
+        className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition ${checked
+          ? "left-6"
+          : "left-1"
+          }`}
       />
     </button>
   );
@@ -525,7 +524,7 @@ export default function SettingsPage() {
   );
 
   const [data, setData] =
-    useState<SettingsResponse | null>(
+    useState<RestaurantSettings | null>(
       null,
     );
 
@@ -669,32 +668,32 @@ export default function SettingsPage() {
 
       setRestaurantName(
         result.restaurant.name ??
-          "",
+        "",
       );
 
       setPhone(
         result.restaurant.phone ??
-          "",
+        "",
       );
 
       setEmail(
         result.restaurant.email ??
-          "",
+        "",
       );
 
       setAddress(
         result.restaurant.address ??
-          "",
+        "",
       );
 
       setCity(
         result.restaurant.city ??
-          "",
+        "",
       );
 
       setState(
         result.restaurant.state ??
-          "",
+        "",
       );
 
       setCountry(
@@ -762,12 +761,12 @@ export default function SettingsPage() {
         String(
           (
             remote.tax as
-              | {
-                  gstNumber?: string;
-                }
-              | undefined
+            | {
+              gstNumber?: string;
+            }
+            | undefined
           )?.gstNumber ??
-            "",
+          "",
         ),
       );
     } catch (err) {
@@ -880,17 +879,14 @@ export default function SettingsPage() {
             >,
         });
 
-      setData(
-        (current) =>
-          current
-            ? {
-                ...current,
-                restaurant:
-                  result.restaurant,
-                settings:
-                  result.settings,
-              }
-            : current,
+      setData((current) =>
+        current
+          ? {
+            ...current,
+            restaurant: result.restaurant ?? current.restaurant,
+            settings: result.settings ?? current.settings,
+          }
+          : current,
       );
 
       setSettings(
@@ -1073,18 +1069,16 @@ export default function SettingsPage() {
                                   item.id,
                                 )
                               }
-                              className={`flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition ${
-                                active
-                                  ? "bg-[#edf5ef] text-[#246b45]"
-                                  : "text-[#58665e] hover:bg-[#f7f9f7]"
-                              }`}
+                              className={`flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition ${active
+                                ? "bg-[#edf5ef] text-[#246b45]"
+                                : "text-[#58665e] hover:bg-[#f7f9f7]"
+                                }`}
                             >
                               <span
-                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                                  active
-                                    ? "bg-[#dcebdc]"
-                                    : "bg-[#f4f6f4]"
-                                }`}
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${active
+                                  ? "bg-[#dcebdc]"
+                                  : "bg-[#f4f6f4]"
+                                  }`}
                               >
                                 <Icon
                                   size={
@@ -1147,131 +1141,131 @@ export default function SettingsPage() {
 
               {activeSection ===
                 "general" && (
-                <div className="space-y-6">
-                  <SectionTitle
-                    title="Restaurant profile"
-                    description="These details are stored directly against your restaurant."
-                  />
+                  <div className="space-y-6">
+                    <SectionTitle
+                      title="Restaurant profile"
+                      description="These details are stored directly against your restaurant."
+                    />
 
-                  <div className="grid gap-5 md:grid-cols-2">
+                    <div className="grid gap-5 md:grid-cols-2">
+                      <Field
+                        label="Restaurant name"
+                        value={
+                          restaurantName
+                        }
+                        onChange={
+                          setRestaurantName
+                        }
+                      />
+
+                      <Field
+                        label="Business phone"
+                        value={
+                          phone
+                        }
+                        onChange={
+                          setPhone
+                        }
+                      />
+
+                      <Field
+                        label="Business email"
+                        value={
+                          email
+                        }
+                        type="email"
+                        onChange={
+                          setEmail
+                        }
+                      />
+
+                      <SelectField
+                        label="Currency"
+                        value={
+                          currency
+                        }
+                        options={currency ? [currency] : []}
+                        onChange={
+                          setCurrency
+                        }
+                      />
+
+                      <SelectField
+                        label="Timezone"
+                        value={
+                          timezone
+                        }
+                        options={timezone ? [timezone] : []}
+                        onChange={
+                          setTimezone
+                        }
+                      />
+
+                      <SelectField
+                        label="Language"
+                        value={
+                          settings.language
+                        }
+                        options={settings.language ? [settings.language] : []}
+                        onChange={(
+                          value,
+                        ) =>
+                          setSettings(
+                            (
+                              current,
+                            ) => ({
+                              ...current,
+                              language:
+                                value,
+                            }),
+                          )
+                        }
+                      />
+                    </div>
+
                     <Field
-                      label="Restaurant name"
+                      label="Address"
                       value={
-                        restaurantName
+                        address
                       }
                       onChange={
-                        setRestaurantName
+                        setAddress
                       }
                     />
 
-                    <Field
-                      label="Business phone"
-                      value={
-                        phone
-                      }
-                      onChange={
-                        setPhone
-                      }
-                    />
+                    <div className="grid gap-5 md:grid-cols-3">
+                      <Field
+                        label="City"
+                        value={
+                          city
+                        }
+                        onChange={
+                          setCity
+                        }
+                      />
 
-                    <Field
-                      label="Business email"
-                      value={
-                        email
-                      }
-                      type="email"
-                      onChange={
-                        setEmail
-                      }
-                    />
+                      <Field
+                        label="State"
+                        value={
+                          state
+                        }
+                        onChange={
+                          setState
+                        }
+                      />
 
-                    <SelectField
-                      label="Currency"
-                      value={
-                        currency
-                      }
-                      options={currency ? [currency] : []}
-                      onChange={
-                        setCurrency
-                      }
-                    />
-
-                    <SelectField
-                      label="Timezone"
-                      value={
-                        timezone
-                      }
-                      options={timezone ? [timezone] : []}
-                      onChange={
-                        setTimezone
-                      }
-                    />
-
-                    <SelectField
-                      label="Language"
-                      value={
-                        settings.language
-                      }
-                      options={settings.language ? [settings.language] : []}
-                      onChange={(
-                        value,
-                      ) =>
-                        setSettings(
-                          (
-                            current,
-                          ) => ({
-                            ...current,
-                            language:
-                              value,
-                          }),
-                        )
-                      }
-                    />
+                      <Field
+                        label="Country"
+                        value={
+                          country
+                        }
+                        onChange={
+                          setCountry
+                        }
+                      />
+                    </div>
                   </div>
-
-                  <Field
-                    label="Address"
-                    value={
-                      address
-                    }
-                    onChange={
-                      setAddress
-                    }
-                  />
-
-                  <div className="grid gap-5 md:grid-cols-3">
-                    <Field
-                      label="City"
-                      value={
-                        city
-                      }
-                      onChange={
-                        setCity
-                      }
-                    />
-
-                    <Field
-                      label="State"
-                      value={
-                        state
-                      }
-                      onChange={
-                        setState
-                      }
-                    />
-
-                    <Field
-                      label="Country"
-                      value={
-                        country
-                      }
-                      onChange={
-                        setCountry
-                      }
-                    />
-                  </div>
-                </div>
-              )}
+                )}
 
               {/* BRANCHES */}
 
@@ -1526,11 +1520,10 @@ export default function SettingsPage() {
                                     {branch.name}
                                   </p>
                                   <span
-                                    className={`rounded-full px-2.5 py-1 text-[9px] font-semibold ${
-                                      branch.is_active
-                                        ? "bg-[#e9f5ed] text-[#28764f]"
-                                        : "bg-[#f1f3f2] text-[#7c8781]"
-                                    }`}
+                                    className={`rounded-full px-2.5 py-1 text-[9px] font-semibold ${branch.is_active
+                                      ? "bg-[#e9f5ed] text-[#28764f]"
+                                      : "bg-[#f1f3f2] text-[#7c8781]"
+                                      }`}
                                   >
                                     {branch.is_active ? "Active" : "Inactive"}
                                   </span>
@@ -1579,15 +1572,7 @@ export default function SettingsPage() {
 
                                     try {
                                       setError("");
-
-                                      await branchApi(
-                                        `/settings/branches/${encodeURIComponent(
-                                          branch.id,
-                                        )}`,
-                                        {
-                                          method: "DELETE",
-                                        },
-                                      );
+                                      await deleteBranch(branch.id);
 
                                       setBranches((current) =>
                                         current.map((item) =>
@@ -1674,40 +1659,656 @@ export default function SettingsPage() {
 
               {activeSection ===
                 "business" && (
-                <div className="space-y-6">
-                  <SectionTitle
-                    title="Business information"
-                    description="Restaurant legal and business information."
-                  />
+                  <div className="space-y-6">
+                    <SectionTitle
+                      title="Business information"
+                      description="Restaurant legal and business information."
+                    />
 
-                  <div className="grid gap-5 md:grid-cols-2">
+                    <div className="grid gap-5 md:grid-cols-2">
+                      <Field
+                        label="Business name"
+                        value={
+                          restaurantName
+                        }
+                        onChange={
+                          setRestaurantName
+                        }
+                      />
+
+                      <Field
+                        label="Business email"
+                        value={
+                          email
+                        }
+                        onChange={
+                          setEmail
+                        }
+                      />
+
+                      <Field
+                        label="Business phone"
+                        value={
+                          phone
+                        }
+                        onChange={
+                          setPhone
+                        }
+                      />
+
+                      <Field
+                        label="GSTIN"
+                        value={
+                          gstNumber
+                        }
+                        onChange={
+                          setGstNumber
+                        }
+                      />
+                    </div>
+
                     <Field
-                      label="Business name"
+                      label="Registered address"
                       value={
-                        restaurantName
+                        address
                       }
                       onChange={
-                        setRestaurantName
+                        setAddress
+                      }
+                    />
+                  </div>
+                )}
+
+              {/* POS */}
+
+              {activeSection ===
+                "pos" && (
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="POS preferences"
+                      description="Configure how your billing counter behaves."
+                    />
+
+                    <SettingToggle
+                      title="Auto print receipt"
+                      description="Automatically print a receipt after successful payment."
+                      checked={
+                        settings.pos
+                          .autoPrint
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            pos: {
+                              ...current.pos,
+                              autoPrint:
+                                value,
+                            },
+                          }),
+                        )
                       }
                     />
 
-                    <Field
-                      label="Business email"
-                      value={
-                        email
+                    <SettingToggle
+                      title="POS sound alerts"
+                      description="Play a sound when orders or payments are completed."
+                      checked={
+                        settings.pos
+                          .soundAlerts
                       }
-                      onChange={
-                        setEmail
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            pos: {
+                              ...current.pos,
+                              soundAlerts:
+                                value,
+                            },
+                          }),
+                        )
                       }
                     />
 
-                    <Field
-                      label="Business phone"
-                      value={
-                        phone
+                    <SettingToggle
+                      title="Open cash drawer"
+                      description="Open the cash drawer automatically after cash transactions."
+                      checked={
+                        settings.pos
+                          .openDrawer
                       }
-                      onChange={
-                        setPhone
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            pos: {
+                              ...current.pos,
+                              openDrawer:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
+
+                    <SettingToggle
+                      title="Allow discounts"
+                      description="Allow authorized staff to apply discounts during billing."
+                      checked={
+                        settings.pos
+                          .allowDiscounts
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            pos: {
+                              ...current.pos,
+                              allowDiscounts:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
+
+                    <SettingToggle
+                      title="Show order number"
+                      description="Display the order number prominently on the billing screen."
+                      checked={
+                        settings.pos
+                          .showOrderNumber
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            pos: {
+                              ...current.pos,
+                              showOrderNumber:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
+
+                    <div className="grid gap-5 pt-2 md:grid-cols-2">
+                      <SelectField
+                        label="Default Order Type"
+                        value={
+                          settings.pos
+                            .defaultOrderType
+                        }
+                        options={settings.pos.defaultOrderType ? [settings.pos.defaultOrderType] : []}
+                        onChange={(
+                          value,
+                        ) =>
+                          setSettings(
+                            (
+                              current,
+                            ) => ({
+                              ...current,
+                              pos: {
+                                ...current.pos,
+                                defaultOrderType:
+                                  value,
+                              },
+                            }),
+                          )
+                        }
+                      />
+
+                      <SelectField
+                        label="Default Payment"
+                        value={
+                          settings.pos
+                            .defaultPayment
+                        }
+                        options={settings.pos.defaultPayment ? [settings.pos.defaultPayment] : []}
+                        onChange={(
+                          value,
+                        ) =>
+                          setSettings(
+                            (
+                              current,
+                            ) => ({
+                              ...current,
+                              pos: {
+                                ...current.pos,
+                                defaultPayment:
+                                  value,
+                              },
+                            }),
+                          )
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+
+              {/* ORDERS */}
+
+              {activeSection ===
+                "orders" && (
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="Order settings"
+                      description="Control how new orders are created and processed."
+                    />
+
+                    <SettingToggle
+                      title="Auto-accept online orders"
+                      description="Automatically accept incoming online orders."
+                      checked={
+                        settings.orders
+                          .autoAcceptOrders
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            orders: {
+                              ...current.orders,
+                              autoAcceptOrders:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
+
+                    <SettingToggle
+                      title="Enable reservations"
+                      description="Allow staff to create and manage table reservations."
+                      checked={
+                        settings.orders
+                          .enableReservations
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            orders: {
+                              ...current.orders,
+                              enableReservations:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
+
+                    <div className="grid gap-5 md:grid-cols-2">
+                      <SelectField
+                        label="Order Number Prefix"
+                        value={
+                          settings.orders
+                            .orderNumberPrefix
+                        }
+                        options={settings.orders.orderNumberPrefix ? [settings.orders.orderNumberPrefix] : []}
+                        onChange={(
+                          value,
+                        ) =>
+                          setSettings(
+                            (
+                              current,
+                            ) => ({
+                              ...current,
+                              orders: {
+                                ...current.orders,
+                                orderNumberPrefix:
+                                  value,
+                              },
+                            }),
+                          )
+                        }
+                      />
+
+                      <SelectField
+                        label="Start Order Number"
+                        value={
+                          settings.orders
+                            .startOrderNumber
+                        }
+                        options={settings.orders.startOrderNumber ? [settings.orders.startOrderNumber] : []}
+                        onChange={(
+                          value,
+                        ) =>
+                          setSettings(
+                            (
+                              current,
+                            ) => ({
+                              ...current,
+                              orders: {
+                                ...current.orders,
+                                startOrderNumber:
+                                  value,
+                              },
+                            }),
+                          )
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+
+              {/* TABLES */}
+
+              {activeSection ===
+                "tables" && (
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="Table settings"
+                      description="Configure the restaurant floor and table behaviour."
+                    />
+
+                    <Field
+                      label="Default table capacity"
+                      value={String(
+                        settings.tables
+                          .defaultCapacity,
+                      )}
+                      type="number"
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            tables: {
+                              ...current.tables,
+                              defaultCapacity:
+                                Number(
+                                  value,
+                                ) || 1,
+                            },
+                          }),
+                        )
+                      }
+                    />
+
+                    <SettingToggle
+                      title="Allow reservations"
+                      description="Allow tables to be reserved by staff."
+                      checked={
+                        settings.tables
+                          .allowReservations
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            tables: {
+                              ...current.tables,
+                              allowReservations:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
+
+                    <SettingToggle
+                      title="Show table status"
+                      description="Display available, occupied and reserved states."
+                      checked={
+                        settings.tables
+                          .showTableStatus
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            tables: {
+                              ...current.tables,
+                              showTableStatus:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
+                  </div>
+                )}
+
+              {/* KITCHEN */}
+
+              {activeSection ===
+                "kitchen" && (
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="Kitchen settings"
+                      description="Configure KOT printing for the currently selected branch."
+                    />
+
+                    <div className="rounded-2xl border border-[#dfe7e1] bg-[#fbfdfb] p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <p className="text-sm font-semibold text-[#17231d]">
+                            Branch
+                          </p>
+                          <p className="mt-1 text-xs text-[#7b877e]">
+                            Kitchen printing settings are saved separately for each branch.
+                          </p>
+                        </div>
+
+                        <select
+                          value={activeBranchId ?? ""}
+                          onChange={(event) => {
+                            const branchId = event.target.value || null;
+                            setActiveBranchId(branchId);
+
+                            if (branchId) {
+                              window.localStorage.setItem(
+                                "active_branch_id",
+                                branchId,
+                              );
+
+                              window.dispatchEvent(
+                                new CustomEvent("branch-changed", {
+                                  detail: { branchId },
+                                }),
+                              );
+                            }
+                          }}
+                          className="min-w-[220px] rounded-xl border border-[#d8e2da] bg-white px-3 py-2.5 text-sm font-medium text-[#25352c] outline-none focus:border-[#267047]"
+                        >
+                          <option value="" disabled>
+                            Select branch
+                          </option>
+                          {branches
+                            .filter((branch) => branch.is_active)
+                            .map((branch) => (
+                              <option key={branch.id} value={branch.id}>
+                                {branch.name}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {!activeBranchId ? (
+                      <div className="rounded-2xl border border-dashed border-[#d6e0d8] bg-[#fafcfb] p-6 text-center text-sm text-[#7b877e]">
+                        Select an active branch to configure its kitchen settings.
+                      </div>
+                    ) : kitchenSettingsLoading || !kitchenPrintSettings ? (
+                      <div className="rounded-2xl border border-[#dfe7e1] bg-white p-6 text-sm text-[#7b877e]">
+                        Loading kitchen settings...
+                      </div>
+                    ) : (
+                      <>
+                        <SettingToggle
+                          title="Automatic KOT printing"
+                          description="Automatically print a KOT when a POS order is confirmed for this branch."
+                          checked={kitchenPrintSettings.auto_print_kot}
+                          onChange={(value) =>
+                            void updateKitchenPrintSetting(
+                              "auto_print_kot",
+                              value,
+                            )
+                          }
+                        />
+
+                        <SettingToggle
+                          title="Manual KOT printing"
+                          description="Allow kitchen staff to manually print a KOT from the Kitchen screen."
+                          checked={kitchenPrintSettings.manual_print_kot}
+                          onChange={(value) =>
+                            void updateKitchenPrintSetting(
+                              "manual_print_kot",
+                              value,
+                            )
+                          }
+                        />
+
+                        <SettingToggle
+                          title="Print preview"
+                          description="Open the browser print flow with a preview before printing the KOT."
+                          checked={kitchenPrintSettings.print_preview}
+                          onChange={(value) =>
+                            void updateKitchenPrintSetting(
+                              "print_preview",
+                              value,
+                            )
+                          }
+                        />
+
+                        <div className="rounded-2xl border border-[#dfe7e1] bg-white p-5">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf7f0] text-[#267047]">
+                              <Printer size={18} />
+                            </div>
+                            <div>
+                              <p className="text-sm font-semibold text-[#17231d]">
+                                KOT copies
+                              </p>
+                              <p className="mt-1 text-xs text-[#7b877e]">
+                                Number of copies printed for each KOT.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="mt-4 grid grid-cols-3 gap-2">
+                            {[1, 2, 3].map((copies) => (
+                              <button
+                                key={copies}
+                                type="button"
+                                disabled={kitchenSettingsSaving}
+                                onClick={() =>
+                                  void updateKitchenPrintSetting(
+                                    "kot_copies",
+                                    copies,
+                                  )
+                                }
+                                className={
+                                  kitchenPrintSettings.kot_copies === copies
+                                    ? "rounded-xl border border-[#267047] bg-[#edf7f0] px-4 py-3 text-sm font-semibold text-[#267047]"
+                                    : "rounded-xl border border-[#dfe7e1] bg-white px-4 py-3 text-sm font-semibold text-[#65736b] transition hover:border-[#b9cabe]"
+                                }
+                              >
+                                {copies} {copies === 1 ? "copy" : "copies"}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {kitchenSettingsSaving && (
+                          <p className="text-xs font-medium text-[#7b877e]">
+                            Saving branch kitchen settings...
+                          </p>
+                        )}
+                      </>
+                    )}
+
+                    <SettingToggle
+                      title="Show cooking time"
+                      description="Display elapsed cooking time on kitchen orders."
+                      checked={settings.kitchen.showCookingTime}
+                      onChange={(value) =>
+                        setSettings((current) => ({
+                          ...current,
+                          kitchen: {
+                            ...current.kitchen,
+                            showCookingTime: value,
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                )}
+
+              {/* TAX */}
+
+              {activeSection ===
+                "tax" && (
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="Taxes & billing"
+                      description="Configure GST and tax behaviour."
+                    />
+
+                    <SettingToggle
+                      title="Enable GST"
+                      description="Apply GST configuration to restaurant billing."
+                      checked={
+                        settings.tax
+                          .gstEnabled
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            tax: {
+                              ...current.tax,
+                              gstEnabled:
+                                value,
+                            },
+                          }),
+                        )
                       }
                     />
 
@@ -1720,163 +2321,14 @@ export default function SettingsPage() {
                         setGstNumber
                       }
                     />
-                  </div>
 
-                  <Field
-                    label="Registered address"
-                    value={
-                      address
-                    }
-                    onChange={
-                      setAddress
-                    }
-                  />
-                </div>
-              )}
-
-              {/* POS */}
-
-              {activeSection ===
-                "pos" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="POS preferences"
-                    description="Configure how your billing counter behaves."
-                  />
-
-                  <SettingToggle
-                    title="Auto print receipt"
-                    description="Automatically print a receipt after successful payment."
-                    checked={
-                      settings.pos
-                        .autoPrint
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          pos: {
-                            ...current.pos,
-                            autoPrint:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-
-                  <SettingToggle
-                    title="POS sound alerts"
-                    description="Play a sound when orders or payments are completed."
-                    checked={
-                      settings.pos
-                        .soundAlerts
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          pos: {
-                            ...current.pos,
-                            soundAlerts:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-
-                  <SettingToggle
-                    title="Open cash drawer"
-                    description="Open the cash drawer automatically after cash transactions."
-                    checked={
-                      settings.pos
-                        .openDrawer
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          pos: {
-                            ...current.pos,
-                            openDrawer:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-
-                  <SettingToggle
-                    title="Allow discounts"
-                    description="Allow authorized staff to apply discounts during billing."
-                    checked={
-                      settings.pos
-                        .allowDiscounts
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          pos: {
-                            ...current.pos,
-                            allowDiscounts:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-
-                  <SettingToggle
-                    title="Show order number"
-                    description="Display the order number prominently on the billing screen."
-                    checked={
-                      settings.pos
-                        .showOrderNumber
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          pos: {
-                            ...current.pos,
-                            showOrderNumber:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-
-                  <div className="grid gap-5 pt-2 md:grid-cols-2">
-                    <SelectField
-                      label="Default Order Type"
-                      value={
-                        settings.pos
-                          .defaultOrderType
+                    <SettingToggle
+                      title="Tax inclusive pricing"
+                      description="Treat displayed menu prices as tax-inclusive."
+                      checked={
+                        settings.tax
+                          .inclusiveTax
                       }
-                      options={settings.pos.defaultOrderType ? [settings.pos.defaultOrderType] : []}
                       onChange={(
                         value,
                       ) =>
@@ -1885,34 +2337,9 @@ export default function SettingsPage() {
                             current,
                           ) => ({
                             ...current,
-                            pos: {
-                              ...current.pos,
-                              defaultOrderType:
-                                value,
-                            },
-                          }),
-                        )
-                      }
-                    />
-
-                    <SelectField
-                      label="Default Payment"
-                      value={
-                        settings.pos
-                          .defaultPayment
-                      }
-                      options={settings.pos.defaultPayment ? [settings.pos.defaultPayment] : []}
-                      onChange={(
-                        value,
-                      ) =>
-                        setSettings(
-                          (
-                            current,
-                          ) => ({
-                            ...current,
-                            pos: {
-                              ...current.pos,
-                              defaultPayment:
+                            tax: {
+                              ...current.tax,
+                              inclusiveTax:
                                 value,
                             },
                           }),
@@ -1920,889 +2347,445 @@ export default function SettingsPage() {
                       }
                     />
                   </div>
-                </div>
-              )}
-
-              {/* ORDERS */}
-
-              {activeSection ===
-                "orders" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="Order settings"
-                    description="Control how new orders are created and processed."
-                  />
-
-                  <SettingToggle
-                    title="Auto-accept online orders"
-                    description="Automatically accept incoming online orders."
-                    checked={
-                      settings.orders
-                        .autoAcceptOrders
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          orders: {
-                            ...current.orders,
-                            autoAcceptOrders:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-
-                  <SettingToggle
-                    title="Enable reservations"
-                    description="Allow staff to create and manage table reservations."
-                    checked={
-                      settings.orders
-                        .enableReservations
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          orders: {
-                            ...current.orders,
-                            enableReservations:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-
-                  <div className="grid gap-5 md:grid-cols-2">
-                    <SelectField
-                      label="Order Number Prefix"
-                      value={
-                        settings.orders
-                          .orderNumberPrefix
-                      }
-                      options={settings.orders.orderNumberPrefix ? [settings.orders.orderNumberPrefix] : []}
-                      onChange={(
-                        value,
-                      ) =>
-                        setSettings(
-                          (
-                            current,
-                          ) => ({
-                            ...current,
-                            orders: {
-                              ...current.orders,
-                              orderNumberPrefix:
-                                value,
-                            },
-                          }),
-                        )
-                      }
-                    />
-
-                    <SelectField
-                      label="Start Order Number"
-                      value={
-                        settings.orders
-                          .startOrderNumber
-                      }
-                      options={settings.orders.startOrderNumber ? [settings.orders.startOrderNumber] : []}
-                      onChange={(
-                        value,
-                      ) =>
-                        setSettings(
-                          (
-                            current,
-                          ) => ({
-                            ...current,
-                            orders: {
-                              ...current.orders,
-                              startOrderNumber:
-                                value,
-                            },
-                          }),
-                        )
-                      }
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* TABLES */}
-
-              {activeSection ===
-                "tables" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="Table settings"
-                    description="Configure the restaurant floor and table behaviour."
-                  />
-
-                  <Field
-                    label="Default table capacity"
-                    value={String(
-                      settings.tables
-                        .defaultCapacity,
-                    )}
-                    type="number"
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          tables: {
-                            ...current.tables,
-                            defaultCapacity:
-                              Number(
-                                value,
-                              ) || 1,
-                          },
-                        }),
-                      )
-                    }
-                  />
-
-                  <SettingToggle
-                    title="Allow reservations"
-                    description="Allow tables to be reserved by staff."
-                    checked={
-                      settings.tables
-                        .allowReservations
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          tables: {
-                            ...current.tables,
-                            allowReservations:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-
-                  <SettingToggle
-                    title="Show table status"
-                    description="Display available, occupied and reserved states."
-                    checked={
-                      settings.tables
-                        .showTableStatus
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          tables: {
-                            ...current.tables,
-                            showTableStatus:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-                </div>
-              )}
-
-              {/* KITCHEN */}
-
-              {activeSection ===
-                "kitchen" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="Kitchen settings"
-                    description="Configure KOT printing for the currently selected branch."
-                  />
-
-                  <div className="rounded-2xl border border-[#dfe7e1] bg-[#fbfdfb] p-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <p className="text-sm font-semibold text-[#17231d]">
-                          Branch
-                        </p>
-                        <p className="mt-1 text-xs text-[#7b877e]">
-                          Kitchen printing settings are saved separately for each branch.
-                        </p>
-                      </div>
-
-                      <select
-                        value={activeBranchId ?? ""}
-                        onChange={(event) => {
-                          const branchId = event.target.value || null;
-                          setActiveBranchId(branchId);
-
-                          if (branchId) {
-                            window.localStorage.setItem(
-                              "active_branch_id",
-                              branchId,
-                            );
-
-                            window.dispatchEvent(
-                              new CustomEvent("branch-changed", {
-                                detail: { branchId },
-                              }),
-                            );
-                          }
-                        }}
-                        className="min-w-[220px] rounded-xl border border-[#d8e2da] bg-white px-3 py-2.5 text-sm font-medium text-[#25352c] outline-none focus:border-[#267047]"
-                      >
-                        <option value="" disabled>
-                          Select branch
-                        </option>
-                        {branches
-                          .filter((branch) => branch.is_active)
-                          .map((branch) => (
-                            <option key={branch.id} value={branch.id}>
-                              {branch.name}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {!activeBranchId ? (
-                    <div className="rounded-2xl border border-dashed border-[#d6e0d8] bg-[#fafcfb] p-6 text-center text-sm text-[#7b877e]">
-                      Select an active branch to configure its kitchen settings.
-                    </div>
-                  ) : kitchenSettingsLoading || !kitchenPrintSettings ? (
-                    <div className="rounded-2xl border border-[#dfe7e1] bg-white p-6 text-sm text-[#7b877e]">
-                      Loading kitchen settings...
-                    </div>
-                  ) : (
-                    <>
-                      <SettingToggle
-                        title="Automatic KOT printing"
-                        description="Automatically print a KOT when a POS order is confirmed for this branch."
-                        checked={kitchenPrintSettings.auto_print_kot}
-                        onChange={(value) =>
-                          void updateKitchenPrintSetting(
-                            "auto_print_kot",
-                            value,
-                          )
-                        }
-                      />
-
-                      <SettingToggle
-                        title="Manual KOT printing"
-                        description="Allow kitchen staff to manually print a KOT from the Kitchen screen."
-                        checked={kitchenPrintSettings.manual_print_kot}
-                        onChange={(value) =>
-                          void updateKitchenPrintSetting(
-                            "manual_print_kot",
-                            value,
-                          )
-                        }
-                      />
-
-                      <SettingToggle
-                        title="Print preview"
-                        description="Open the browser print flow with a preview before printing the KOT."
-                        checked={kitchenPrintSettings.print_preview}
-                        onChange={(value) =>
-                          void updateKitchenPrintSetting(
-                            "print_preview",
-                            value,
-                          )
-                        }
-                      />
-
-                      <div className="rounded-2xl border border-[#dfe7e1] bg-white p-5">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf7f0] text-[#267047]">
-                            <Printer size={18} />
-                          </div>
-                          <div>
-                            <p className="text-sm font-semibold text-[#17231d]">
-                              KOT copies
-                            </p>
-                            <p className="mt-1 text-xs text-[#7b877e]">
-                              Number of copies printed for each KOT.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="mt-4 grid grid-cols-3 gap-2">
-                          {[1, 2, 3].map((copies) => (
-                            <button
-                              key={copies}
-                              type="button"
-                              disabled={kitchenSettingsSaving}
-                              onClick={() =>
-                                void updateKitchenPrintSetting(
-                                  "kot_copies",
-                                  copies,
-                                )
-                              }
-                              className={
-                                kitchenPrintSettings.kot_copies === copies
-                                  ? "rounded-xl border border-[#267047] bg-[#edf7f0] px-4 py-3 text-sm font-semibold text-[#267047]"
-                                  : "rounded-xl border border-[#dfe7e1] bg-white px-4 py-3 text-sm font-semibold text-[#65736b] transition hover:border-[#b9cabe]"
-                              }
-                            >
-                              {copies} {copies === 1 ? "copy" : "copies"}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {kitchenSettingsSaving && (
-                        <p className="text-xs font-medium text-[#7b877e]">
-                          Saving branch kitchen settings...
-                        </p>
-                      )}
-                    </>
-                  )}
-
-                  <SettingToggle
-                    title="Show cooking time"
-                    description="Display elapsed cooking time on kitchen orders."
-                    checked={settings.kitchen.showCookingTime}
-                    onChange={(value) =>
-                      setSettings((current) => ({
-                        ...current,
-                        kitchen: {
-                          ...current.kitchen,
-                          showCookingTime: value,
-                        },
-                      }))
-                    }
-                  />
-                </div>
-              )}
-
-              {/* TAX */}
-
-              {activeSection ===
-                "tax" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="Taxes & billing"
-                    description="Configure GST and tax behaviour."
-                  />
-
-                  <SettingToggle
-                    title="Enable GST"
-                    description="Apply GST configuration to restaurant billing."
-                    checked={
-                      settings.tax
-                        .gstEnabled
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          tax: {
-                            ...current.tax,
-                            gstEnabled:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-
-                  <Field
-                    label="GSTIN"
-                    value={
-                      gstNumber
-                    }
-                    onChange={
-                      setGstNumber
-                    }
-                  />
-
-                  <SettingToggle
-                    title="Tax inclusive pricing"
-                    description="Treat displayed menu prices as tax-inclusive."
-                    checked={
-                      settings.tax
-                        .inclusiveTax
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          tax: {
-                            ...current.tax,
-                            inclusiveTax:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-                </div>
-              )}
+                )}
 
               {/* PAYMENTS */}
 
               {activeSection ===
                 "payments" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="Payment methods"
-                    description="Choose which payment methods are available at POS."
-                  />
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="Payment methods"
+                      description="Choose which payment methods are available at POS."
+                    />
 
-                  <SettingToggle
-                    title="Cash"
-                    description="Accept cash payments."
-                    checked={
-                      settings.payments
-                        .cashEnabled
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          payments: {
-                            ...current.payments,
-                            cashEnabled:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
+                    <SettingToggle
+                      title="Cash"
+                      description="Accept cash payments."
+                      checked={
+                        settings.payments
+                          .cashEnabled
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            payments: {
+                              ...current.payments,
+                              cashEnabled:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
 
-                  <SettingToggle
-                    title="Card"
-                    description="Accept debit and credit card payments."
-                    checked={
-                      settings.payments
-                        .cardEnabled
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          payments: {
-                            ...current.payments,
-                            cardEnabled:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
+                    <SettingToggle
+                      title="Card"
+                      description="Accept debit and credit card payments."
+                      checked={
+                        settings.payments
+                          .cardEnabled
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            payments: {
+                              ...current.payments,
+                              cardEnabled:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
 
-                  <SettingToggle
-                    title="UPI"
-                    description="Accept UPI payments."
-                    checked={
-                      settings.payments
-                        .upiEnabled
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          payments: {
-                            ...current.payments,
-                            upiEnabled:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-                </div>
-              )}
+                    <SettingToggle
+                      title="UPI"
+                      description="Accept UPI payments."
+                      checked={
+                        settings.payments
+                          .upiEnabled
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            payments: {
+                              ...current.payments,
+                              upiEnabled:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
+                  </div>
+                )}
 
               {/* RECEIPTS */}
 
               {activeSection ===
                 "receipts" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="Receipt settings"
-                    description="Choose what appears on printed receipts."
-                  />
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="Receipt settings"
+                      description="Choose what appears on printed receipts."
+                    />
 
-                  <SettingToggle
-                    title="Restaurant name"
-                    description="Show the restaurant name on receipts."
-                    checked={
-                      settings.receipts
-                        .showRestaurantName
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          receipts: {
-                            ...current.receipts,
-                            showRestaurantName:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
+                    <SettingToggle
+                      title="Restaurant name"
+                      description="Show the restaurant name on receipts."
+                      checked={
+                        settings.receipts
+                          .showRestaurantName
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            receipts: {
+                              ...current.receipts,
+                              showRestaurantName:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
 
-                  <SettingToggle
-                    title="Address"
-                    description="Show the restaurant address on receipts."
-                    checked={
-                      settings.receipts
-                        .showAddress
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          receipts: {
-                            ...current.receipts,
-                            showAddress:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
+                    <SettingToggle
+                      title="Address"
+                      description="Show the restaurant address on receipts."
+                      checked={
+                        settings.receipts
+                          .showAddress
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            receipts: {
+                              ...current.receipts,
+                              showAddress:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
 
-                  <SettingToggle
-                    title="Phone"
-                    description="Show the business phone number on receipts."
-                    checked={
-                      settings.receipts
-                        .showPhone
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          receipts: {
-                            ...current.receipts,
-                            showPhone:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
+                    <SettingToggle
+                      title="Phone"
+                      description="Show the business phone number on receipts."
+                      checked={
+                        settings.receipts
+                          .showPhone
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            receipts: {
+                              ...current.receipts,
+                              showPhone:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
 
-                  <SettingToggle
-                    title="GST information"
-                    description="Show GST information on receipts."
-                    checked={
-                      settings.receipts
-                        .showGst
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          receipts: {
-                            ...current.receipts,
-                            showGst:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-                </div>
-              )}
+                    <SettingToggle
+                      title="GST information"
+                      description="Show GST information on receipts."
+                      checked={
+                        settings.receipts
+                          .showGst
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            receipts: {
+                              ...current.receipts,
+                              showGst:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
+                  </div>
+                )}
 
               {/* NOTIFICATIONS */}
 
               {activeSection ===
                 "notifications" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="Notifications"
-                    description="Control important restaurant alerts."
-                  />
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="Notifications"
+                      description="Control important restaurant alerts."
+                    />
 
-                  <SettingToggle
-                    title="Email notifications"
-                    description="Receive important restaurant notifications by email."
-                    checked={
-                      settings
-                        .notifications
-                        .emailNotifications
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          notifications: {
-                            ...current.notifications,
-                            emailNotifications:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
+                    <SettingToggle
+                      title="Email notifications"
+                      description="Receive important restaurant notifications by email."
+                      checked={
+                        settings
+                          .notifications
+                          .emailNotifications
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            notifications: {
+                              ...current.notifications,
+                              emailNotifications:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
 
-                  <SettingToggle
-                    title="Order notifications"
-                    description="Receive alerts for important order activity."
-                    checked={
-                      settings
-                        .notifications
-                        .orderNotifications
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          notifications: {
-                            ...current.notifications,
-                            orderNotifications:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
+                    <SettingToggle
+                      title="Order notifications"
+                      description="Receive alerts for important order activity."
+                      checked={
+                        settings
+                          .notifications
+                          .orderNotifications
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            notifications: {
+                              ...current.notifications,
+                              orderNotifications:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
 
-                  <SettingToggle
-                    title="Low stock notifications"
-                    description="Receive alerts when inventory needs attention."
-                    checked={
-                      settings
-                        .notifications
-                        .lowStockNotifications
-                    }
-                    onChange={(
-                      value,
-                    ) =>
-                      setSettings(
-                        (
-                          current,
-                        ) => ({
-                          ...current,
-                          notifications: {
-                            ...current.notifications,
-                            lowStockNotifications:
-                              value,
-                          },
-                        }),
-                      )
-                    }
-                  />
-                </div>
-              )}
+                    <SettingToggle
+                      title="Low stock notifications"
+                      description="Receive alerts when inventory needs attention."
+                      checked={
+                        settings
+                          .notifications
+                          .lowStockNotifications
+                      }
+                      onChange={(
+                        value,
+                      ) =>
+                        setSettings(
+                          (
+                            current,
+                          ) => ({
+                            ...current,
+                            notifications: {
+                              ...current.notifications,
+                              lowStockNotifications:
+                                value,
+                            },
+                          }),
+                        )
+                      }
+                    />
+                  </div>
+                )}
 
               {/* STAFF */}
 
               {activeSection ===
                 "staff" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="Staff & roles"
-                    description="Manage restaurant staff from the Staff workspace."
-                  />
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="Staff & roles"
+                      description="Manage restaurant staff from the Staff workspace."
+                    />
 
-                  <div className="rounded-2xl border border-[#e1e7e1] bg-[#fafcfb] p-5">
-                    <p className="text-sm font-semibold">
-                      Staff management
-                    </p>
+                    <div className="rounded-2xl border border-[#e1e7e1] bg-[#fafcfb] p-5">
+                      <p className="text-sm font-semibold">
+                        Staff management
+                      </p>
 
-                    <p className="mt-2 text-sm leading-6 text-[#7b877e]">
-                      Staff accounts,
-                      invitations and
-                      role assignments
-                      should be managed
-                      through the Staff
-                      module.
-                    </p>
+                      <p className="mt-2 text-sm leading-6 text-[#7b877e]">
+                        Staff accounts,
+                        invitations and
+                        role assignments
+                        should be managed
+                        through the Staff
+                        module.
+                      </p>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
               {/* PERMISSIONS */}
 
               {activeSection ===
                 "permissions" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="Permissions"
-                    description="Control what each restaurant role can access."
-                  />
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="Permissions"
+                      description="Control what each restaurant role can access."
+                    />
 
-                  <div className="rounded-2xl border border-[#e1e7e1] bg-[#fafcfb] p-5">
-                    <p className="text-sm font-semibold">
-                      Your current role
-                    </p>
+                    <div className="rounded-2xl border border-[#e1e7e1] bg-[#fafcfb] p-5">
+                      <p className="text-sm font-semibold">
+                        Your current role
+                      </p>
 
-                    <p className="mt-2 text-2xl font-semibold capitalize text-[#246b45]">
-                      {data?.membership
-                        .role ??
-                        "Unknown"}
-                    </p>
+                      <p className="mt-2 text-2xl font-semibold capitalize text-[#246b45]">
+                        {data?.role ?? "Unknown"}
+                      </p>
 
-                    <p className="mt-2 text-xs text-[#89958f]">
-                      Permission
-                      management will
-                      use your
-                      restaurant role.
-                    </p>
+                      <p className="mt-2 text-xs text-[#89958f]">
+                        Permission
+                        management will
+                        use your
+                        restaurant role.
+                      </p>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
               {/* SUBSCRIPTION */}
 
               {activeSection ===
                 "subscription" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="Subscription"
-                    description="Your Bombay Desk plan and billing information."
-                  />
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="Subscription"
+                      description="Your Bombay Desk plan and billing information."
+                    />
 
-                  <div className="rounded-2xl border border-[#e1e7e1] bg-[#fafcfb] p-6">
-                    <p className="text-xs uppercase tracking-[0.12em] text-[#89958f]">
-                      Current workspace
-                    </p>
+                    <div className="rounded-2xl border border-[#e1e7e1] bg-[#fafcfb] p-6">
+                      <p className="text-xs uppercase tracking-[0.12em] text-[#89958f]">
+                        Current workspace
+                      </p>
 
-                    <p className="mt-2 text-xl font-semibold">
-                      {restaurantName}
-                    </p>
+                      <p className="mt-2 text-xl font-semibold">
+                        {restaurantName}
+                      </p>
 
-                    <p className="mt-1 text-sm text-[#89958f]">
-                      Subscription
-                      billing can be
-                      connected here
-                      once plans are
-                      enabled.
-                    </p>
+                      <p className="mt-1 text-sm text-[#89958f]">
+                        Subscription
+                        billing can be
+                        connected here
+                        once plans are
+                        enabled.
+                      </p>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
               {/* SECURITY */}
 
               {activeSection ===
                 "security" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="Security"
-                    description="Your authentication is handled by Supabase Auth."
-                  />
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="Security"
+                      description="Your authentication is handled by Supabase Auth."
+                    />
 
-                  <div className="rounded-2xl border border-[#e1e7e1] bg-[#fafcfb] p-5">
-                    <p className="text-sm font-semibold">
-                      Signed-in account
-                    </p>
+                    <div className="rounded-2xl border border-[#e1e7e1] bg-[#fafcfb] p-5">
+                      <p className="text-sm font-semibold">
+                        Signed-in account
+                      </p>
 
-                    <p className="mt-2 text-sm text-[#89958f]">
-                      {data?.user.email ??
-                        "Unknown"}
-                    </p>
+                      <p className="mt-2 text-sm text-[#89958f]">
+                        {data?.user.email ??
+                          "Unknown"}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
               {/* ACCOUNT */}
 
               {activeSection ===
                 "account" && (
-                <div className="space-y-5">
-                  <SectionTitle
-                    title="Account"
-                    description="Your Bombay Desk account information."
-                  />
-
-                  <div className="grid gap-5 md:grid-cols-2">
-                    <Field
-                      label="Name"
-                      value={
-                        data?.user
-                          .name ??
-                        ""
-                      }
-                      onChange={() => {}}
+                  <div className="space-y-5">
+                    <SectionTitle
+                      title="Account"
+                      description="Your Bombay Desk account information."
                     />
 
-                    <Field
-                      label="Email"
-                      value={
-                        data?.user
-                          .email ??
-                        ""
-                      }
-                      onChange={() => {}}
-                    />
+                    <div className="grid gap-5 md:grid-cols-2">
+                      <Field
+                        label="Name"
+                        value={
+                          data?.user
+                            .name ??
+                          ""
+                        }
+                        onChange={() => { }}
+                      />
+
+                      <Field
+                        label="Email"
+                        value={
+                          data?.user
+                            .email ??
+                          ""
+                        }
+                        onChange={() => { }}
+                      />
+                    </div>
+
+                    <p className="text-xs text-[#89958f]">
+                      Account identity is
+                      managed through
+                      Supabase Auth.
+                    </p>
                   </div>
-
-                  <p className="text-xs text-[#89958f]">
-                    Account identity is
-                    managed through
-                    Supabase Auth.
-                  </p>
-                </div>
-              )}
+                )}
 
               {/* Bottom save */}
 

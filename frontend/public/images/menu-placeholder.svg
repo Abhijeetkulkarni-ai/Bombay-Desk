@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+  <rect width="600" height="600" fill="#f1f4ed"/>
+  <circle cx="300" cy="290" r="145" fill="#ffffff" stroke="#dce5d5" stroke-width="12"/>
+  <circle cx="300" cy="290" r="112" fill="#f8faf5" stroke="#e8eee2" stroke-width="5"/>
+  <path d="M235 290h130M300 225v130" stroke="#b8c8aa" stroke-width="8" stroke-linecap="round"/>
+  <text x="300" y="490" font-family="Arial,sans-serif" font-size="24" fill="#75836c" text-anchor="middle">MENU ITEM</text>
+</svg>
