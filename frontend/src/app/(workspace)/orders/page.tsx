@@ -1,676 +1,301 @@
-
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  createMenuCategory,
-  createMenuItem,
-  deleteMenuItem,
-  getMenu,
-  updateMenuItem,
-  type CreateMenuItemInput,
-} from "@/lib/api/menu";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-
-import MenuHeader from "@/components/menu/MenuHeader";
-import MenuError from "@/components/menu/MenuError";
-import MenuStats from "@/components/menu/MenuStats";
-import MenuCategories from "@/components/menu/MenuCategories";
-import MenuToolbar from "@/components/menu/MenuToolbar";
-import MenuItemGrid from "@/components/menu/MenuItemGrid";
-import MenuItemModal from "@/components/menu/MenuItemModal";
-import MenuCategoryModal from "@/components/menu/MenuCategoryModal";
-
+import { createPOSOrder } from "@/lib/api/pos";
+import OrdersHeader from "@/components/orders/OrdersHeader";
+import OrdersStats from "@/components/orders/OrdersStats";
+import OrdersTable from "@/components/orders/OrdersTable";
+import TakeOrderDrawer from "@/components/orders/TakeOrderDrawer";
+import OrderDetailsDrawer from "@/components/orders/OrderDetailsDrawer";
 import type {
-  AvailabilityFilter,
-  MenuCategory,
-  MenuItem,
-  MenuItemForm,
-} from "@/lib/menu/types";
+  ApiOrder, Order, OrderStatus, POSCategory, POSData, POSMenuItem,
+  PosTable, WaiterCartItem,
+} from "@/lib/orders/types";
+import { API_URL } from "@/lib/orders/constants";
+import { normalizeOrder } from "@/lib/orders/utils";
 
-import { getErrorMessage } from "@/lib/menu/utils";
+const supabase = createClient();
 
-const MENU_IMAGE_BUCKET = "menu-images";
-const MENU_IMAGE_CACHE_SECONDS = "31536000";
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+async function getAuthToken() {
+  const { data: { session }, error } = await supabase.auth.getSession();
+  if (error) throw new Error(error.message);
+  return session?.access_token ?? null;
+}
 
-const IMAGE_EXTENSIONS: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
+async function apiFetch<T>(path: string, options: RequestInit = {}) {
+  const token = await getAuthToken();
+  if (!token) throw new Error("You are not authenticated. Please log in again.");
+  const headers = new Headers(options.headers);
+  headers.set("Authorization", `Bearer ${token}`);
+  if (options.body) headers.set("Content-Type", "application/json");
+  else headers.delete("Content-Type");
+  const response = await fetch(`${API_URL}${path}`, { ...options, headers, cache: "no-store" });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.success === false) {
+    throw new Error(data?.message ?? data?.error?.message ?? `Request failed (${response.status})`);
+  }
+  return data as T;
+}
 
-export default function MenuPage() {
-  const [categories, setCategories] = useState<MenuCategory[]>([]);
-  const [items, setItems] = useState<MenuItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState("all");
-  const [search, setSearch] = useState("");
-  const [availability, setAvailability] = useState<AvailabilityFilter>("all");
-
-  const [showItemModal, setShowItemModal] = useState(false);
-  const [showCategoryModal, setShowCategoryModal] = useState(false);
-  const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
-  const [newCategory, setNewCategory] = useState("");
-
+export default function OrdersPage() {
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [tables, setTables] = useState<PosTable[]>([]);
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-
   const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
   const [branchReady, setBranchReady] = useState(false);
 
-  const menuRequestIdRef = useRef(0);
-  const activeBranchRef = useRef<string | null>(null);
-  const mountedRef = useRef(false);
+  const [takeOrderOpen, setTakeOrderOpen] = useState(false);
+  const [takeOrderTable, setTakeOrderTable] = useState<PosTable | null>(null);
+  const [posMenu, setPosMenu] = useState<POSMenuItem[]>([]);
+  const [posCategories, setPosCategories] = useState<POSCategory[]>([]);
+  const [menuSearch, setMenuSearch] = useState("");
+  const [activeMenuCategory, setActiveMenuCategory] = useState("all");
+  const [waiterCart, setWaiterCart] = useState<WaiterCartItem[]>([]);
+  const [creatingWaiterOrder, setCreatingWaiterOrder] = useState(false);
+  const [posSocketConnected, setPosSocketConnected] = useState(false);
+  const [servingOrderId, setServingOrderId] = useState<string | null>(null);
 
-  const mutationRequestIdRef = useRef(0);
-  const mutationInFlightRef = useRef(false);
-
-  const beginMutation = () => {
-    if (mutationInFlightRef.current) return null;
-
-    mutationInFlightRef.current = true;
-    const mutationId = ++mutationRequestIdRef.current;
-    setSaving(true);
-
-    return mutationId;
-  };
-
-  const isCurrentMutation = (mutationId: number, branchId: string) => {
-    return (
-      mutationId === mutationRequestIdRef.current &&
-      activeBranchRef.current === branchId &&
-      window.localStorage.getItem("active_branch_id") === branchId
-    );
-  };
-
-  const finishMutation = (mutationId: number) => {
-    if (mutationId !== mutationRequestIdRef.current) return;
-
-    mutationInFlightRef.current = false;
-    setSaving(false);
-  };
-
-  const uploadMenuImage = async (
-    file: File,
-    branchId: string
-  ): Promise<string> => {
-    const extension = IMAGE_EXTENSIONS[file.type];
-
-    if (!extension) {
-      throw new Error("Choose a JPG, PNG, or WebP image.");
+  const loadOrders = useCallback(async (silent = false) => {
+    if (!branchReady || !activeBranchId) return;
+    if (silent) setRefreshing(true); else setLoading(true);
+    try {
+      setError("");
+      const params = new URLSearchParams({ period: "today", branch_id: activeBranchId });
+      const [ordersResponse, posResponse] = await Promise.all([
+        apiFetch<{ success: true; orders: ApiOrder[] }>(`/pos/orders?${params.toString()}`),
+        apiFetch<{ success: true; branch?: { id: string }; tables?: PosTable[] }>(`/pos?branch_id=${encodeURIComponent(activeBranchId)}`),
+      ]);
+      if (posResponse.branch?.id && posResponse.branch.id !== activeBranchId) return;
+      const loadedTables = posResponse.tables ?? [];
+      if (!loadedTables.every((table) => !table.branch_id || table.branch_id === activeBranchId)) return;
+      setTables(loadedTables);
+      const mapped = (ordersResponse.orders ?? [])
+        .filter((order) => !order.branch_id || order.branch_id === activeBranchId)
+        .map((order) => normalizeOrder(order, loadedTables));
+      setOrders(mapped);
+      setSelectedOrder((current) => current ? mapped.find((order) => order.id === current.id) ?? null : null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to load orders.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-
-    if (file.size > MAX_IMAGE_SIZE) {
-      throw new Error("Image must be 5 MB or smaller.");
-    }
-
-    const supabase = createClient();
-    const uniqueFileName = `${crypto.randomUUID()}.${extension}`;
-    const filePath = `${branchId}/${uniqueFileName}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from(MENU_IMAGE_BUCKET)
-      .upload(filePath, file, {
-        cacheControl: MENU_IMAGE_CACHE_SECONDS,
-        contentType: file.type,
-        upsert: false,
-      });
-
-    if (uploadError) {
-      throw new Error(`Image upload failed: ${uploadError.message}`);
-    }
-
-    const {
-      data: { publicUrl },
-    } = supabase.storage
-      .from(MENU_IMAGE_BUCKET)
-      .getPublicUrl(filePath);
-
-    return publicUrl;
-  };
+  }, [activeBranchId, branchReady]);
 
   useEffect(() => {
-    mountedRef.current = true;
-
     const resolveBranch = () => {
       const branchId = window.localStorage.getItem("active_branch_id");
-
-      activeBranchRef.current = branchId;
       setActiveBranchId(branchId);
       setBranchReady(Boolean(branchId));
-      setLoading(Boolean(branchId));
     };
-
     resolveBranch();
-
-    const switchBranch = (branchId: string | null) => {
-      menuRequestIdRef.current += 1;
-      mutationRequestIdRef.current += 1;
-      mutationInFlightRef.current = false;
-
-      activeBranchRef.current = branchId;
-
+    const clearBranchState = () => {
       setBranchReady(false);
-      setActiveBranchId(branchId);
-      setCategories([]);
-      setItems([]);
-      setSelectedCategory("all");
-      setSearch("");
-      setAvailability("all");
-      setError("");
-      setShowItemModal(false);
-      setShowCategoryModal(false);
-      setEditingItem(null);
-      setNewCategory("");
-      setSaving(false);
-      setLoading(Boolean(branchId));
-
-      if (!branchId) {
-        setLoading(false);
-        return;
-      }
-
-      window.setTimeout(() => {
-        if (!mountedRef.current) return;
-
-        const storedBranchId =
-          window.localStorage.getItem("active_branch_id");
-
-        if (
-          storedBranchId === branchId &&
-          activeBranchRef.current === branchId
-        ) {
-          setBranchReady(true);
-        }
-      }, 0);
+      setOrders([]); setTables([]); setSelectedOrder(null); setError("");
     };
-
     const handleBranchChange = (event: Event) => {
       const customEvent = event as CustomEvent<{ branchId?: string }>;
-
-      const branchId =
-        customEvent.detail?.branchId ??
-        window.localStorage.getItem("active_branch_id");
-
-      switchBranch(branchId ?? null);
+      const branchId = customEvent.detail?.branchId ?? window.localStorage.getItem("active_branch_id");
+      clearBranchState();
+      setActiveBranchId(branchId ?? null);
+      window.setTimeout(() => {
+        if (window.localStorage.getItem("active_branch_id") === branchId && branchId) setBranchReady(true);
+      }, 0);
     };
-
     const handleStorage = (event: StorageEvent) => {
-      if (event.key === "active_branch_id") {
-        switchBranch(event.newValue);
-      }
+      if (event.key !== "active_branch_id") return;
+      clearBranchState();
+      setActiveBranchId(event.newValue);
+      if (event.newValue) window.setTimeout(() => setBranchReady(true), 0);
     };
-
     window.addEventListener("branch-changed", handleBranchChange);
     window.addEventListener("storage", handleStorage);
-
     return () => {
-      mountedRef.current = false;
-      menuRequestIdRef.current += 1;
-      mutationRequestIdRef.current += 1;
-
       window.removeEventListener("branch-changed", handleBranchChange);
       window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
-  const loadMenu = useCallback(
-    async (requestedBranchId?: string) => {
-      const branchId =
-        requestedBranchId ?? activeBranchRef.current ?? activeBranchId;
+  useEffect(() => {
+    if (branchReady && activeBranchId) void loadOrders();
+  }, [loadOrders, branchReady, activeBranchId]);
 
-      if (!branchReady || !branchId) return;
-
-      const requestId = ++menuRequestIdRef.current;
-
-      try {
-        setLoading(true);
-        setError("");
-
-        const response = await getMenu(branchId);
-
-        if (requestId !== menuRequestIdRef.current) return;
-
-        const currentBranchId =
-          window.localStorage.getItem("active_branch_id");
-
-        if (
-          currentBranchId !== branchId ||
-          activeBranchRef.current !== branchId
-        ) {
-          return;
-        }
-
-        if (response.branch?.id && response.branch.id !== branchId) {
-          console.warn("Ignoring menu response for wrong branch:", {
-            requested: branchId,
-            received: response.branch.id,
-          });
-          return;
-        }
-
-        setCategories(response.categories ?? []);
-        setItems(response.items ?? []);
-      } catch (err) {
-        if (requestId !== menuRequestIdRef.current) return;
-
-        console.error("Failed to load menu:", err);
-        setError(getErrorMessage(err, "Unable to load your menu."));
-      } finally {
-        if (requestId === menuRequestIdRef.current) {
-          setLoading(false);
-        }
-      }
-    },
-    [activeBranchId, branchReady]
-  );
+  // Keep the latest table list available to socket callbacks without reconnecting
+  // every time table data changes.
+  const tablesRef = useMemo(() => ({ current: tables }), [tables]);
+  tablesRef.current = tables;
 
   useEffect(() => {
     if (!branchReady || !activeBranchId) return;
+    let socket: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let stopped = false;
 
-    activeBranchRef.current = activeBranchId;
-    void loadMenu(activeBranchId);
-  }, [loadMenu, branchReady, activeBranchId]);
+    const connect = async () => {
+      if (stopped) return;
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const base = process.env.NEXT_PUBLIC_POS_WS_URL?.replace(/\/$/, "");
+        if (!base) throw new Error("NEXT_PUBLIC_POS_WS_URL is missing. Configure it in .env.local.");
+        const query = new URLSearchParams({ branch_id: activeBranchId });
+        if (session?.access_token) query.set("token", session.access_token);
+        socket = new WebSocket(`${base}/ws/pos?${query.toString()}`);
+        socket.onopen = () => { if (!stopped) setPosSocketConnected(true); };
+        socket.onmessage = (event) => {
+          try {
+            const payload = JSON.parse(event.data);
+            const incoming = payload?.order as ApiOrder | undefined;
+            if (!incoming?.id || (incoming.branch_id && incoming.branch_id !== activeBranchId)) return;
+            const normalized = normalizeOrder(incoming, tablesRef.current);
+            const terminal = ["cancelled", "completed"].includes(String(incoming.status).toLowerCase());
+            setOrders((current) => {
+              const next = current.filter((item) => item.id !== incoming.id);
+              return terminal ? next : [normalized, ...next];
+            });
+            setSelectedOrder((current) => !current || current.id !== incoming.id ? current : terminal ? null : normalized);
+          } catch { /* Ignore malformed websocket messages. */ }
+        };
+        socket.onerror = () => setPosSocketConnected(false);
+        socket.onclose = () => {
+          setPosSocketConnected(false);
+          if (!stopped) reconnectTimer = window.setTimeout(connect, 2500);
+        };
+      } catch {
+        if (!stopped) reconnectTimer = window.setTimeout(connect, 2500);
+      }
+    };
+    void connect();
+    return () => {
+      stopped = true;
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      socket?.close();
+      setPosSocketConnected(false);
+    };
+  }, [activeBranchId, branchReady]);
+
+  const statusCount = (status: OrderStatus) => orders.filter((order) => order.status === status).length;
+  const activeOrders = orders.filter((order) => !["completed", "cancelled"].includes(order.status)).length;
+
+  const openTakeOrder = useCallback((table?: PosTable | null) => {
+    setTakeOrderTable(table ?? null);
+    setWaiterCart([]);
+    setMenuSearch("");
+    setActiveMenuCategory("all");
+    setError("");
+    setTakeOrderOpen(true);
+  }, []);
+
+  const loadPOSMenu = useCallback(async () => {
+    if (!activeBranchId) return;
+    try {
+      const response = await apiFetch<POSData>(`/pos?branch_id=${encodeURIComponent(activeBranchId)}`);
+      setPosMenu(response.menu?.items ?? []);
+      setPosCategories(response.menu?.categories ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to load POS menu.");
+    }
+  }, [activeBranchId]);
 
   useEffect(() => {
-    if (
-      selectedCategory !== "all" &&
-      !categories.some((category) => category.id === selectedCategory)
-    ) {
-      setSelectedCategory("all");
-    }
-  }, [categories, selectedCategory]);
+    if (takeOrderOpen && activeBranchId) void loadPOSMenu();
+  }, [takeOrderOpen, activeBranchId, loadPOSMenu]);
 
-  const filteredItems = useMemo(() => {
-    const query = search.toLowerCase().trim();
-
-    return items.filter((item) => {
-      const categoryName =
-        categories.find((category) => category.id === item.category_id)?.name ??
-        "";
-
-      const matchesCategory =
-        selectedCategory === "all" ||
-        item.category_id === selectedCategory;
-
-      const matchesSearch =
-        !query ||
-        item.name.toLowerCase().includes(query) ||
-        (item.description ?? "").toLowerCase().includes(query) ||
-        categoryName.toLowerCase().includes(query);
-
-      const matchesAvailability =
-        availability === "all" ||
-        (availability === "available"
-          ? item.is_available
-          : !item.is_available);
-
-      return (
-        matchesCategory &&
-        matchesSearch &&
-        matchesAvailability
-      );
+  const addToWaiterCart = (item: POSMenuItem) => {
+    setWaiterCart((current) => {
+      const existing = current.find((cartItem) => cartItem.id === item.id);
+      if (existing) return current.map((cartItem) => cartItem.id === item.id ? { ...cartItem, quantity: cartItem.quantity + 1 } : cartItem);
+      return [...current, { id: item.id, name: item.name, price: Number(item.price), tax: Number(item.tax_rate ?? 0), quantity: 1 }];
     });
-  }, [items, categories, search, selectedCategory, availability]);
+  };
 
-  const itemCounts = useMemo(
-    () =>
-      items.reduce<Record<string, number>>((counts, item) => {
-        if (!item.category_id) return counts;
+  const changeWaiterCartQuantity = (itemId: string, delta: number) => {
+    setWaiterCart((current) => current.map((item) => item.id === itemId ? { ...item, quantity: item.quantity + delta } : item).filter((item) => item.quantity > 0));
+  };
 
-        counts[item.category_id] = (counts[item.category_id] ?? 0) + 1;
-        return counts;
-      }, {}),
-    [items],
-  );
-
-  const stats = useMemo(
-    () => [
-      {
-        label: "Total Items",
-        value: items.length,
-        detail: "Across all categories",
-      },
-      {
-        label: "Available",
-        value: items.filter((item) => item.is_available).length,
-        detail: "Currently visible on POS",
-      },
-      {
-        label: "Popular Items",
-        value: items.filter((item) => item.is_popular).length,
-        detail: "Marked as popular",
-      },
-      {
-        label: "Categories",
-        value: categories.length,
-        detail: "Organized menu sections",
-      },
-    ],
-    [items, categories]
-  );
-
-  const addCategory = async () => {
-    const name = newCategory.trim();
-    const branchId = activeBranchRef.current ?? activeBranchId;
-
-    if (!branchId) {
-      setError("Please select a branch first.");
-      return;
-    }
-
-    if (!name) return;
-
-    const mutationId = beginMutation();
-    if (mutationId === null) return;
-
+  const confirmWaiterOrder = async () => {
+    if (!activeBranchId) { setError("No active branch is selected."); return; }
+    if (!takeOrderTable) { setError("Select a table before confirming the order."); return; }
+    if (!waiterCart.length) { setError("Add at least one menu item."); return; }
     try {
-      setError("");
-
-      await createMenuCategory({ name }, branchId);
-
-      if (!isCurrentMutation(mutationId, branchId)) return;
-
-      setNewCategory("");
-      setShowCategoryModal(false);
-
-      await loadMenu(branchId);
+      setCreatingWaiterOrder(true); setError("");
+      const result = await createPOSOrder({
+        order_type: "dine_in", branch_id: activeBranchId, table_id: takeOrderTable.id,
+        notes: null, discount: 0,
+        items: waiterCart.map((item) => ({
+          menu_item_id: item.id, quantity: item.quantity, unit_price: item.price,
+          tax_rate: item.tax, notes: item.notes ?? null,
+        })),
+      });
+      if (!result.order) throw new Error("Order was created without order data.");
+      const created = result.order as ApiOrder;
+      setOrders((current) => [normalizeOrder(created, tables), ...current.filter((order) => order.id !== created.id)]);
+      setTakeOrderOpen(false); setTakeOrderTable(null); setWaiterCart([]);
     } catch (err) {
-      if (!isCurrentMutation(mutationId, branchId)) return;
-
-      console.error("Failed to create category:", err);
-      setError(getErrorMessage(err, "Unable to create category."));
-    } finally {
-      finishMutation(mutationId);
-    }
+      setError(err instanceof Error ? err.message : "Unable to create order.");
+    } finally { setCreatingWaiterOrder(false); }
   };
 
-  const openCreateItem = () => {
-    if (!branchReady || !activeBranchId) {
-      setError("Please select a branch first.");
-      return;
-    }
-
-    setEditingItem(null);
-    setShowItemModal(true);
-  };
-
-  const openEditItem = (item: MenuItem) => {
-    setEditingItem(item);
-    setShowItemModal(true);
-  };
-
-  const saveItem = async (form: MenuItemForm) => {
-    const branchId = activeBranchRef.current ?? activeBranchId;
-
-    if (!branchId) {
-      setError("Please select a branch first.");
-      return;
-    }
-
-    if (!form.name.trim()) {
-      setError("Item name is required.");
-      return;
-    }
-
-    if (!form.category_id) {
-      setError("Please select a category.");
-      return;
-    }
-
-    const price = Number(form.price);
-    const taxRate = Number(form.tax_rate);
-
-    if (!Number.isFinite(price) || price < 0) {
-      setError("Please enter a valid price.");
-      return;
-    }
-
-    if (!Number.isFinite(taxRate) || taxRate < 0) {
-      setError("Please enter a valid tax rate.");
-      return;
-    }
-
-    const mutationId = beginMutation();
-    if (mutationId === null) return;
-
+  const handleServeOrder = async (order: Order) => {
+    if (order.status !== "ready") return;
     try {
-      setError("");
-
-      let imageUrl = editingItem?.image_url ?? null;
-
-      if (form.image_file) {
-        imageUrl = await uploadMenuImage(form.image_file, branchId);
-      } else if (!imageUrl && editingItem?.image_url) {
-        imageUrl = editingItem.image_url;
-      }
-
-      if (!isCurrentMutation(mutationId, branchId)) return;
-
-      const payload: CreateMenuItemInput = {
-        name: form.name.trim(),
-        description:
-          form.description.trim() ||
-          "Freshly prepared in our kitchen.",
-        category_id: form.category_id,
-        price,
-        tax_rate: taxRate,
-        item_type: form.item_type === "Veg" ? "veg" : "non_veg",
-        is_available: form.is_available,
-        is_popular: form.is_popular,
-        image_url: imageUrl,
-      };
-
-      if (editingItem) {
-        await updateMenuItem(editingItem.id, payload, branchId);
-      } else {
-        await createMenuItem(payload, branchId);
-      }
-
-      if (!isCurrentMutation(mutationId, branchId)) return;
-
-      setShowItemModal(false);
-      setEditingItem(null);
-
-      await loadMenu(branchId);
-    } catch (err) {
-      if (!isCurrentMutation(mutationId, branchId)) return;
-
-      console.error("Failed to save menu item:", err);
-      setError(getErrorMessage(err, "Unable to save menu item."));
-    } finally {
-      finishMutation(mutationId);
-    }
-  };
-
-  const toggleAvailability = async (item: MenuItem) => {
-    const branchId = activeBranchRef.current ?? activeBranchId;
-
-    if (!branchId) {
-      setError("Please select a branch first.");
-      return;
-    }
-
-    const mutationId = beginMutation();
-    if (mutationId === null) return;
-
-    try {
-      setError("");
-
-      await updateMenuItem(
-        item.id,
-        { is_available: !item.is_available },
-        branchId
+      setServingOrderId(order.id); setError("");
+      const response = await apiFetch<{ success: true; order: ApiOrder }>(
+        `/pos/orders/${encodeURIComponent(order.id)}/serve`,
+        { method: "POST", body: JSON.stringify({}) },
       );
-
-      if (!isCurrentMutation(mutationId, branchId)) return;
-
-      setItems((current) =>
-        current.map((existing) =>
-          existing.id === item.id
-            ? {
-              ...existing,
-              is_available: !existing.is_available,
-            }
-            : existing
-        )
-      );
+      const updated = normalizeOrder(response.order, tables);
+      setOrders((current) => current.map((item) => item.id === updated.id ? updated : item));
+      setSelectedOrder((current) => current?.id === updated.id ? updated : current);
     } catch (err) {
-      if (!isCurrentMutation(mutationId, branchId)) return;
-
-      console.error("Failed to update availability:", err);
-      setError(getErrorMessage(err, "Unable to update availability."));
-    } finally {
-      finishMutation(mutationId);
-    }
+      setError(err instanceof Error ? err.message : "Unable to mark the order as served.");
+    } finally { setServingOrderId(null); }
   };
-
-  const handleDelete = async (item: MenuItem) => {
-    const branchId = activeBranchRef.current ?? activeBranchId;
-
-    if (!branchId) {
-      setError("Please select a branch first.");
-      return;
-    }
-
-    if (!window.confirm(`Delete "${item.name}" from the menu?`)) return;
-
-    const mutationId = beginMutation();
-    if (mutationId === null) return;
-
-    try {
-      setError("");
-
-      await deleteMenuItem(item.id, branchId);
-
-      if (!isCurrentMutation(mutationId, branchId)) return;
-
-      setItems((current) =>
-        current.filter((existing) => existing.id !== item.id)
-      );
-    } catch (err) {
-      if (!isCurrentMutation(mutationId, branchId)) return;
-
-      console.error("Failed to delete item:", err);
-      setError(getErrorMessage(err, "Unable to delete menu item."));
-    } finally {
-      finishMutation(mutationId);
-    }
-  };
-
-  const closeItemModal = () => {
-    if (!saving) {
-      setShowItemModal(false);
-      setEditingItem(null);
-    }
-  };
-
-  const closeCategoryModal = () => {
-    if (!saving) {
-      setShowCategoryModal(false);
-    }
-  };
-
-  const selectedCategoryName =
-    selectedCategory === "all"
-      ? "All Items"
-      : categories.find((category) => category.id === selectedCategory)?.name ??
-      "Menu";
 
   return (
-    <main className="min-h-screen bg-[#fbfaf6] text-[#30372e]">
-      <div className="mx-auto max-w-[1600px] p-4 md:p-6 lg:p-7">
-        <MenuHeader
-          branchActive={Boolean(activeBranchId)}
-          canAddCategory={branchReady && !saving}
-          canAddItem={branchReady && !loading && !saving}
-          onAddCategory={() => setShowCategoryModal(true)}
-          onAddItem={openCreateItem}
-        />
-
-        <MenuError
-          message={error}
-          onDismiss={() => setError("")}
-        />
-
-        {!activeBranchId && (
-          <div className="mb-5 rounded-xl border border-[#e0e7e2] bg-white px-4 py-3 text-sm text-[#849089]">
-            Select an active branch to load its menu.
-          </div>
-        )}
-
-        <MenuStats stats={stats} loading={loading} />
-
-        <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-[230px_minmax(0,1fr)]">
-          <MenuCategories
-            categories={categories}
-            itemCounts={itemCounts}
-            totalItems={items.length}
-            selectedCategory={selectedCategory}
-            onSelect={setSelectedCategory}
-            onAddCategory={() => setShowCategoryModal(true)}
-            disabled={!branchReady || saving}
-          />
-
-          <section className="min-w-0">
-            <MenuToolbar
-              search={search}
-              onSearchChange={setSearch}
-              availability={availability}
-              onAvailabilityChange={setAvailability}
-              disabled={!branchReady || saving}
-            />
-
-            <div className="mb-4 mt-5 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-base font-semibold tracking-tight text-[#30372e]">
-                  {selectedCategoryName}
-                </h2>
-                <p className="mt-1 text-xs text-[#849089]">
-                  {filteredItems.length} menu{" "}
-                  {filteredItems.length === 1 ? "item" : "items"}
-                </p>
-              </div>
+    <main className="min-h-screen bg-[#f6f8f5] text-[#17231d]">
+      <section className="min-w-0 flex-1">
+        <div className="w-full min-w-0 p-3 pb-6 sm:p-5 sm:pb-8 md:p-7 lg:p-8">
+          <OrdersHeader refreshing={refreshing} onTakeOrder={() => openTakeOrder()} />
+          {error && <div className="mt-5 flex items-center justify-between gap-4 border border-[#f0c8bf] bg-[#fff4f1] px-4 py-3 text-xs text-[#a24f40]">
+            <span>{error}</span><button onClick={() => setError("")} className="font-semibold">Dismiss</button>
+          </div>}
+          <OrdersStats active={activeOrders} preparing={statusCount("preparing")} ready={statusCount("ready")}
+            served={statusCount("served")} connected={posSocketConnected} />
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-[#e1e8e2] bg-white px-4 py-3 sm:px-5">
+            <div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#7d8a83]">Waiter workspace</p>
+              <p className="mt-1 text-sm font-semibold text-[#25352c]">Today&apos;s live orders</p></div>
+            <div className="flex items-center gap-2">
+              <span className="bg-[#eef7f1] px-2.5 py-1 text-[9px] font-semibold text-[#28764f]">Waiter only</span>
+              <span className="flex h-8 items-center gap-2 border border-[#dfe6e1] bg-white px-2.5 text-[10px] font-semibold text-[#6d7a73]">
+                <span className={`h-2 w-2 rounded-full ${posSocketConnected ? "bg-[#2b9b65]" : "bg-[#d69b22]"}`} />
+                {posSocketConnected ? "Live" : "Connecting"}
+              </span>
             </div>
-
-            <MenuItemGrid
-              items={filteredItems}
-              categories={categories}
-              loading={loading}
-              search={search}
-              branchId={activeBranchId}
-              onEdit={openEditItem}
-              onDelete={(item) => void handleDelete(item)}
-              onToggleAvailability={(item) =>
-                void toggleAvailability(item)
-              }
-              onAddItem={openCreateItem}
-              actionsDisabled={saving || !branchReady}
-            />
-          </section>
+          </div>
+          <OrdersTable orders={orders} loading={loading} servingOrderId={servingOrderId}
+            onSelect={setSelectedOrder} onServe={(order) => void handleServeOrder(order)} />
+          <div className="mt-4 border border-[#e1e8e2] bg-[#f8fbf9] px-4 py-3">
+            <p className="text-xs font-semibold text-[#33433a]">Restaurant flow</p>
+            <p className="mt-0.5 text-[10px] text-[#89958f]">Waiter takes orders • Kitchen prepares • Billing is handled separately • Live updates enabled</p>
+          </div>
         </div>
-      </div>
-
-      {showItemModal && (
-        <MenuItemModal
-          item={editingItem}
-          categories={categories}
-          saving={saving}
-          onClose={closeItemModal}
-          onSave={(form) => void saveItem(form)}
-        />
-      )}
-
-      {showCategoryModal && (
-        <MenuCategoryModal
-          value={newCategory}
-          saving={saving}
-          onChange={setNewCategory}
-          onClose={closeCategoryModal}
-          onSubmit={() => void addCategory()}
-        />
-      )}
+      </section>
+      {takeOrderOpen && <TakeOrderDrawer tables={tables} categories={posCategories} menu={posMenu}
+        selectedTable={takeOrderTable} cart={waiterCart} menuSearch={menuSearch}
+        activeCategory={activeMenuCategory} creating={creatingWaiterOrder}
+        onClose={() => setTakeOrderOpen(false)} onSelectTable={setTakeOrderTable}
+        onSelectCategory={setActiveMenuCategory} onSearch={setMenuSearch}
+        onAdd={addToWaiterCart} onQuantityChange={changeWaiterCartQuantity}
+        onConfirm={() => void confirmWaiterOrder()} />}
+      {selectedOrder && <OrderDetailsDrawer order={selectedOrder} tables={tables}
+        serving={servingOrderId === selectedOrder.id} onClose={() => setSelectedOrder(null)}
+        onServe={() => void handleServeOrder(selectedOrder)}
+        onTakeOrder={(table) => { setSelectedOrder(null); openTakeOrder(table); }} />}
     </main>
   );
 }

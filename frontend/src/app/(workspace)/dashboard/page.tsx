@@ -116,12 +116,6 @@ export default function DashboardPage() {
 
   const [searchQuery, setSearchQuery] = useState("");
 
-  /*
-   * Global branch state.
-   *
-   * The Sidebar changes this value through BranchContext.
-   * Dashboard listens to it and reloads automatically.
-   */
   const {
     activeBranchId,
     activeBranch,
@@ -135,10 +129,6 @@ export default function DashboardPage() {
   }, [activeBranchId]);
 
   const supabase = useMemo(() => createClient(), []);
-
-  /* ------------------------------------------------------------------------ */
-  /* LOAD DASHBOARD                                                           */
-  /* ------------------------------------------------------------------------ */
 
 
   const loadDashboard = useCallback(
@@ -160,7 +150,6 @@ export default function DashboardPage() {
 
         setError("");
 
-        // 1. Get authenticated session first
         const {
           data: { session },
           error: sessionError,
@@ -175,10 +164,10 @@ export default function DashboardPage() {
           return;
         }
 
-        // 2. Create user-specific cache key
+
         const cacheKey = `${session.user.id}:${branchId}:${session.access_token}`;
 
-        // 3. Use cache when this is not a manual refresh
+
         if (!isRefresh) {
           const cached = dashboardCache.get(cacheKey);
 
@@ -189,7 +178,7 @@ export default function DashboardPage() {
           }
         }
 
-        // 4. Set user name
+
         const metadata = session.user.user_metadata ?? {};
 
         const firstName =
@@ -285,16 +274,10 @@ export default function DashboardPage() {
   );
 
 
-  /* ------------------------------------------------------------------------ */
-  /* GLOBAL BRANCH CHANGE                                                     */
-  /* ------------------------------------------------------------------------ */
+
 
   useEffect(() => {
-    /*
-     * Do not request the dashboard until BranchContext has resolved
-     * the active branch. This prevents the first request from loading
-     * Branch A and then immediately switching to Branch B.
-     */
+
     if (!branchInitialized) {
       return;
     }
@@ -306,9 +289,6 @@ export default function DashboardPage() {
     loadDashboard,
   ]);
 
-  /* ------------------------------------------------------------------------ */
-  /* DATA                                                                     */
-  /* ------------------------------------------------------------------------ */
 
   const restaurantName =
     dashboard?.restaurant?.name ||
@@ -547,28 +527,11 @@ export default function DashboardPage() {
 
   return (
     <main className="min-h-screen w-full bg-[#f5f6f1] text-[#073b2d]">
-      {/* ------------------------------------------------------------------ */}
-      {/* UNIVERSAL LAYOUT NOTE                                             */}
-      {/* ------------------------------------------------------------------ */}
-      {/*
-        Sidebar intentionally removed.
 
-        Your application already has a universal sidebar/layout.
-        This page therefore occupies the complete content area.
-      */}
-
-      {/* ------------------------------------------------------------------ */}
-      {/* TOPBAR                                                             */}
-      {/* ------------------------------------------------------------------ */}
-
-
-
-      {/* ------------------------------------------------------------------ */}
-      {/* CONTENT                                                            */}
-      {/* ------------------------------------------------------------------ */}
 
       <div className="w-full px-5 py-7 sm:px-7 lg:px-10 xl:px-12">
         <div className="mx-auto w-full max-w-[1800px]">
+
           {/* -------------------------------------------------------------- */}
           {/* HEADING                                                        */}
           {/* -------------------------------------------------------------- */}
