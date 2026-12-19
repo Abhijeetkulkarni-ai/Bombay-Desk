@@ -33,6 +33,7 @@ export type ApiOrder = {
   status: "pending" | "confirmed" | "preparing" | "ready" | "served" | "completed" | "cancelled";
   customer_id?: string | null;
   customer_name?: string | null;
+  notes?: string | null;
   created_at: string;
   confirmed_at?: string | null;
   preparing_at?: string | null;

@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bombay Desk — Fast POS & Waiter System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body { background: #09090B; color: #FAFAFA; font-family: system-ui, -apple-system, sans-serif; }
+    .scrollbar-hide::-webkit-scrollbar { display: none; }
+    .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    .tap-btn { min-height: 48px; }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- TOP DEMO SWITCHER BAR -->
+  <header class="h-14 border-b border-zinc-800 bg-zinc-950/90 px-4 flex items-center justify-between shrink-0 z-20">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-amber-500 text-zinc-950 font-black flex items-center justify-center text-sm">BD</div>
+      <div>
+        <h1 class="text-sm font-bold tracking-tight leading-none">Bombay Desk</h1>
+        <p class="text-[11px] text-zinc-400">Dine-In POS &amp; Waiter MVP</p>
+      </div>
+    </div>
+
+    <!-- Role View Switcher -->
+    <div class="flex bg-zinc-900 p-1 rounded-xl border border-zinc-800 gap-1">
+      <button onclick="setView('waiter')" id="tab-waiter" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+        <i data-lucide="smartphone" class="w-3.5 h-3.5"></i> Waiter
+      </button>
+      <button onclick="setView('counter')" id="tab-counter" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 relative">
+        <i data-lucide="monitor" class="w-3.5 h-3.5"></i> Counter Desk
+        <span id="badge-counter" class="hidden w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+      </button>
+      <button onclick="setView('kds')" id="tab-kds" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 relative">
+        <i data-lucide="chef-hat" class="w-3.5 h-3.5"></i> Kitchen (KDS)
+        <span id="badge-kds" class="hidden px-1.5 py-0.5 text-[10px] rounded-full bg-amber-500 text-zinc-950 font-bold">0</span>
+      </button>
+    </div>
+
+    <!-- Today's Sales + Reset -->
+    <div class="flex items-center gap-3">
+      <div class="hidden sm:block text-right">
+        <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">Today's Sales</div>
+        <div id="today-sales" class="text-sm font-bold text-emerald-400">₹0</div>
+      </div>
+      <button onclick="resetDemo()" title="Reset Demo Data" class="p-2 rounded-lg border border-zinc-800 hover:bg-zinc-900 text-zinc-400 hover:text-white transition">
+        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN APP CONTAINER -->
+  <main id="app" class="flex-1 overflow-hidden flex"></main>
+
+  <!-- UPI / CASH PAYMENT MODAL -->
+  <div id="payment-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-sm p-5 shadow-2xl">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="modal-title" class="text-lg font-bold">Settle Payment</h3>
+        <button onclick="closeModal()" class="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 bg-zinc-800 border border-zinc-700 text-white px-4 py-2.5 rounded-xl text-sm font-medium shadow-xl z-50 flex items-center gap-2"></div>
+
+  <script>
+    // =========================================================
+    // 1. MENU SEED DATA (Add / Edit items here easily)
+    // =========================================================
+    const MENU = [
+      { id: 'm1', name: 'Butter Chicken', code: 'bc', cat: 'Bestsellers', price: 380, veg: false, mods: ['Less Spicy', 'Extra Butter', 'Boneless'] },
+      { id: 'm2', name: 'Paneer Tikka', code: 'pt', cat: 'Bestsellers', price: 290, veg: true, mods: ['Less Spicy', 'Extra Mint Chutney'] },
+      { id: 'm3', name: 'Dal Makhani', code: 'dm', cat: 'Bestsellers', price: 280, veg: true, mods: ['Extra Cream', 'No Garlic'] },
+      { id: 'm4', name: 'Garlic Naan', code: 'gn', cat: 'Bestsellers', price: 85, veg: true, mods: ['Extra Butter', 'Crisp'] },
+      { id: 'm5', name: 'Chicken Biryani', code: 'cb', cat: 'Bestsellers', price: 360, veg: false, mods: ['Extra Raita', 'Spicy'] },
+      { id: 'm6', name: 'Veg Biryani', code: 'vb', cat: 'Breads & Rice', price: 290, veg: true, mods: ['Extra Raita', 'Less Spicy'] },
+      { id: 'm7', name: 'Tandoori Roti', code: 'tr', cat: 'Breads & Rice', price: 45, veg: true, mods: ['Butter', 'Plain'] },
+      { id: 'm8', name: 'Jeera Rice', code: 'jr', cat: 'Breads & Rice', price: 180, veg: true, mods: ['Half', 'Full'] },
+      { id: 'm9', name: 'Crispy Corn', code: 'cc', cat: 'Starters', price: 220, veg: true, mods: ['Extra Spicy', 'No Onion'] },
+      { id: 'm10', name: 'Chicken Lollipop', code: 'cl', cat: 'Starters', price: 310, veg: false, mods: ['Dry', 'Gravy'] },
+      { id: 'm11', name: 'Kadhai Paneer', code: 'kp', cat: 'Mains', price: 310, veg: true, mods: ['Less Spicy', 'Jain'] },
+      { id: 'm12', name: 'Mutton Rogan Josh', code: 'mr', cat: 'Mains', price: 460, veg: false, mods: ['Medium', 'Spicy'] },
+      { id: 'm13', name: 'Masala Chai', code: 'mc', cat: 'Beverages', price: 70, veg: true, mods: ['Less Sugar', 'Strong'] },
+      { id: 'm14', name: 'Cold Coffee', code: 'cf', cat: 'Beverages', price: 150, veg: true, mods: ['With Ice Cream', 'Less Sweet'] },
+      { id: 'm15', name: 'Fresh Lime Soda', code: 'fl', cat: 'Beverages', price: 110, veg: true, mods: ['Sweet', 'Salted', 'Mixed'] }
+    ];
+
+    const CATEGORIES = ['Bestsellers', 'Starters', 'Mains', 'Breads & Rice', 'Beverages'];
+
+    // =========================================================
+    // 2. INITIAL STATE (Pre-populated so demo looks alive)
+    // =========================================================
+    function getInitialState() {
+      const now = Date.now();
+      return {
+        activeView: 'waiter',
+        selectedTableId: 1,
+        selectedCategory: 'Bestsellers',
+        searchQuery: '',
+        todaySales: 4820,
+        tables: [
+          { id: 1, seats: 4, status: 'empty', occupiedAt: null, discount: 0, items: [] },
+          {
+            id: 2, seats: 2, status: 'occupied', occupiedAt: now - 14 * 60000, discount: 0,
+            items: [
+              { uid: 'i1', id: 'm1', name: 'Butter Chicken', price: 380, qty: 1, mods: ['Less Spicy'], kot: 'pending' },
+              { uid: 'i2', id: 'm4', name: 'Garlic Naan', price: 85, qty: 2, mods: ['Extra Butter'], kot: 'ready' }
+            ]
+          },
+          { id: 3, seats: 4, status: 'empty', occupiedAt: null, discount: 0, items: [] },
+          {
+            id: 4, seats: 6, status: 'bill_requested', occupiedAt: now - 38 * 60000, discount: 0,
+            items: [
+              { uid: 'i3', id: 'm5', name: 'Chicken Biryani', price: 360, qty: 2, mods: ['Extra Raita'], kot: 'served' },
+              { uid: 'i4', id: 'm2', name: 'Paneer Tikka', price: 290, qty: 1, mods: [], kot: 'served' },
+              { uid: 'i5', id: 'm15', name: 'Fresh Lime Soda', price: 110, qty: 2, mods: ['Sweet'], kot: 'served' }
+            ]
+          },
+          { id: 5, seats: 4, status: 'empty', occupiedAt: null, discount: 0, items: [] },
+          { id: 6, seats: 2, status: 'empty', occupiedAt: null, discount: 0, items: [] },
+          { id: 7, seats: 8, status: 'empty', occupiedAt: null, discount: 0, items: [] },
+          { id: 8, seats: 4, status: 'empty', occupiedAt: null, discount: 0, items: [] }
+        ]
+      };
+    }
+
+    let state = JSON.parse(localStorage.getItem('bombay_desk_mvp')) || getInitialState();
+
+    function save() {
+      localStorage.setItem('bombay_desk_mvp', JSON.stringify(state));
+      render();
+    }
+
+    function resetDemo() {
+      if (!confirm('Reset all tables and demo orders back to default?')) return;
+      state = getInitialState();
+      save();
+      showToast('Demo data reset');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> ${msg}`;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+    }
+
+    function calcBill(table) {
+      const subtotal = table.items.reduce((sum, i) => sum + i.price * i.qty, 0);
+      const discountAmt = Math.round(subtotal * (table.discount / 100));
+      const taxable = subtotal - discountAmt;
+      const gst = Math.round(taxable * 0.05); // 5% GST
+      return { subtotal, discountAmt, gst, total: taxable + gst };
+    }
+
+    function minutesAgo(ts) {
+      if (!ts) return '';
+      const m = Math.max(1, Math.floor((Date.now() - ts) / 60000));
+      return `${m}m`;
+    }
+
+    // =========================================================
+    // 3. ACTIONS (Waiter / Counter / KDS)
+    // =========================================================
+    function setView(v) {
+      state.activeView = v;
+      save();
+    }
+
+    function selectTable(id) {
+      state.selectedTableId = id;
+      save();
+    }
+
+    function setCategory(cat) {
+      state.selectedCategory = cat;
+      state.searchQuery = '';
+      save();
+    }
+
+    function onSearch(val) {
+      state.searchQuery = val.toLowerCase().trim();
+      render(); // keep input focus
+    }
+
+    function addItem(menuId) {
+      const item = MENU.find(m => m.id === menuId);
+      const table = state.tables.find(t => t.id === state.selectedTableId);
+      if (!item || !table) return;
+
+      // Merge into existing draft row if same item & no custom mods
+      const existing = table.items.find(i => i.id === item.id && i.kot === 'draft');
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        table.items.push({
+          uid: 'u_' + Date.now() + Math.random().toString(36).slice(2, 6),
+          id: item.id,
+          name: item.name,
+          price: item.price,
+          qty: 1,
+          mods: [],
+          kot: 'draft'
+        });
+      }
+      if (table.status === 'empty') {
+        table.status = 'occupied';
+        table.occupiedAt = Date.now();
+      }
+      save();
+    }
+
+    function updateQty(uid, delta) {
+      const table = state.tables.find(t => t.id === state.selectedTableId);
+      const idx = table.items.findIndex(i => i.uid === uid);
+      if (idx === -1) return;
+      table.items[idx].qty += delta;
+      if (table.items[idx].qty <= 0) table.items.splice(idx, 1);
+      if (table.items.length === 0) {
+        table.status = 'empty';
+        table.occupiedAt = null;
+        table.discount = 0;
+      }
+      save();
+    }
+
+    function toggleMod(uid, mod) {
+      const table = state.tables.find(t => t.id === state.selectedTableId);
+      const item = table.items.find(i => i.uid === uid);
+      if (!item) return;
+      if (item.mods.includes(mod)) {
+        item.mods = item.mods.filter(m => m !== mod);
+      } else {
+        item.mods.push(mod);
+      }
+      save();
+    }
+
+    function sendKot() {
+      const table = state.tables.find(t => t.id === state.selectedTableId);
+      let count = 0;
+      table.items.forEach(i => {
+        if (i.kot === 'draft') { i.kot = 'pending'; count++; }
+      });
+      if (count > 0) {
+        table.status = table.status === 'bill_requested' ? 'bill_requested' : 'occupied';
+        if (!table.occupiedAt) table.occupiedAt = Date.now();
+        save();
+        showToast(`Sent ${count} item(s) for T${table.id} to Kitchen`);
+      }
+    }
+
+    function markServed(tableId, uid) {
+      const table = state.tables.find(t => t.id === tableId);
+      const item = table.items.find(i => i.uid === uid);
+      if (item) {
+        item.kot = 'served';
+        save();
+        showToast(`T${tableId} ${item.name} marked Served`);
+      }
+    }
+
+    function requestBill() {
+      const table = state.tables.find(t => t.id === state.selectedTableId);
+      if (!table || table.items.length === 0) return;
+      table.status = 'bill_requested';
+      save();
+      showToast(`Bill requested for Table ${table.id} → Alerted Counter Desk`);
+    }
+
+    function markKotReady(tableId, uid) {
+      const table = state.tables.find(t => t.id === tableId);
+      const item = table.items.find(i => i.uid === uid);
+      if (item) {
+        item.kot = 'ready';
+        save();
+        showToast(`T${tableId} ${item.name} is Ready to Serve`);
+      }
+    }
+
+    function markAllReady(tableId) {
+      const table = state.tables.find(t => t.id === tableId);
+      table.items.forEach(i => { if (i.kot === 'pending') i.kot = 'ready'; });
+      save();
+      showToast(`All pending items for T${tableId} marked Ready`);
+    }
+
+    function applyDiscount(pct) {
+      const table = state.tables.find(t => t.id === state.selectedTableId);
+      if (table) {
+        table.discount = table.discount === pct ? 0 : pct;
+        save();
+      }
+    }
+
+    function openPaymentModal(method) {
+      const table = state.tables.find(t => t.id === state.selectedTableId);
+      if (!table || table.items.length === 0) return;
+      const { total } = calcBill(table);
+      const modal = document.getElementById('payment-modal');
+      const title = document.getElementById('modal-title');
+      const body = document.getElementById('modal-body');
+
+      if (method === 'upi') {
+        title.textContent = `Table ${table.id} — Dynamic UPI QR`;
+        body.innerHTML = `
+          <div class="bg-white p-4 rounded-xl flex flex-col items-center mb-4">
+            <svg viewBox="0 0 120 120" class="w-40 h-40">
+              <rect width="120" height="120" fill="#fff"/>
+              <rect x="10" y="10" width="30" height="30" fill="#000"/>
+              <rect x="16" y="16" width="18" height="18" fill="#fff"/>
+              <rect x="20" y="20" width="10" height="10" fill="#000"/>
+              <rect x="80" y="10" width="30" height="30" fill="#000"/>
+              <rect x="86" y="16" width="18" height="18" fill="#fff"/>
+              <rect x="90" y="20" width="10" height="10" fill="#000"/>
+              <rect x="10" y="80" width="30" height="30" fill="#000"/>
+              <rect x="16" y="86" width="18" height="18" fill="#fff"/>
+              <rect x="20" y="90" width="10" height="10" fill="#000"/>
+              <rect x="48" y="12" width="8" height="8" fill="#000"/><rect x="62" y="12" width="8" height="8" fill="#000"/>
+              <rect x="48" y="28" width="22" height="8" fill="#000"/><rect x="48" y="48" width="10" height="10" fill="#000"/>
+              <rect x="64" y="48" width="10" height="10" fill="#000"/><rect x="82" y="52" width="24" height="8" fill="#000"/>
+              <rect x="12" y="50" width="24" height="8" fill="#000"/><rect x="48" y="66" width="28" height="8" fill="#000"/>
+              <rect x="82" y="70" width="14" height="14" fill="#000"/><rect x="52" y="84" width="12" height="24" fill="#000"/>
+              <rect x="72" y="94" width="36" height="12" fill="#000"/>
+            </svg>
+            <div class="text-zinc-900 font-bold text-lg mt-2">₹${total}</div>
+            <div class="text-zinc-500 text-xs">bombaydesk@upi</div>
+          </div>
+          <button onclick="settleTable('UPI')" class="w-full tap-btn rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold transition">Confirm Payment Received</button>
+        `;
+      } else if (method === 'cash') {
+        const round500 = Math.ceil(total / 500) * 500;
+        const round2000 = Math.ceil(total / 2000) * 2000;
+        title.textContent = `Table ${table.id} — Cash Settlement`;
+        body.innerHTML = `
+          <div class="text-center mb-4 p-3 rounded-xl bg-zinc-950 border border-zinc-800">
+            <div class="text-xs text-zinc-400">Total Bill Amount</div>
+            <div class="text-3xl font-black text-white mt-0.5">₹${total}</div>
+          </div>
+          <div class="text-xs text-zinc-400 mb-2">Quick Tender:</div>
+          <div class="grid grid-cols-3 gap-2 mb-4">
+            <button onclick="calcChange(${total}, ${total})" class="py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 font-bold text-sm">Exact</button>
+            <button onclick="calcChange(${round500}, ${total})" class="py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 font-bold text-sm">₹${round500}</button>
+            <button onclick="calcChange(${round2000}, ${total})" class="py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 font-bold text-sm">₹${round2000}</button>
+          </div>
+          <div id="change-box" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-center mb-4">
+            <div class="text-xs text-amber-300">Change Due to Customer</div>
+            <div id="change-amt" class="text-2xl font-black text-amber-400">₹0</div>
+          </div>
+          <button onclick="settleTable('Cash')" class="w-full tap-btn rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold transition">Complete Cash Payment</button>
+        `;
+      } else {
+        title.textContent = `Table ${table.id} — Card Terminal`;
+        body.innerHTML = `
+          <div class="text-center py-6">
+            <div class="text-xs text-zinc-400">Charge Amount on EDC Machine</div>
+            <div class="text-3xl font-black text-white mt-1">₹${total}</div>
+          </div>
+          <button onclick="settleTable('Card')" class="w-full tap-btn rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold transition">Mark Card Paid</button>
+        `;
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function calcChange(given, total) {
+      document.getElementById('change-box').classList.remove('hidden');
+      document.getElementById('change-amt').textContent = `₹${Math.max(0, given - total)}`;
+    }
+
+    function closeModal() {
+      document.getElementById('payment-modal').classList.add('hidden');
+    }
+
+    function settleTable(method) {
+      const table = state.tables.find(t => t.id === state.selectedTableId);
+      const { total } = calcBill(table);
+      state.todaySales += total;
+      table.items = [];
+      table.status = 'empty';
+      table.occupiedAt = null;
+      table.discount = 0;
+      closeModal();
+      save();
+      showToast(`Table ${table.id} settled via ${method} (₹${total})`);
+    }
+
+    // =========================================================
+    // 4. RENDER VIEWS
+    // =========================================================
+    function renderWaiter() {
+      const table = state.tables.find(t => t.id === state.selectedTableId);
+      const filtered = MENU.filter(m => {
+        if (state.searchQuery) {
+          return m.name.toLowerCase().includes(state.searchQuery) || m.code.toLowerCase().includes(state.searchQuery);
+        }
+        return m.cat === state.selectedCategory;
+      });
+      const draftCount = table.items.filter(i => i.kot === 'draft').length;
+      const { subtotal } = calcBill(table);
+
+      return `
+        <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+          <!-- LEFT: TABLE STRIP + MENU -->
+          <div class="flex-1 flex flex-col overflow-hidden p-3 sm:p-4 gap-3">
+            <!-- Quick Table Strip -->
+            <div class="flex gap-2 overflow-x-auto scrollbar-hide pb-1 shrink-0">
+              ${state.tables.map(t => {
+                const active = t.id === state.selectedTableId;
+                const readyCount = t.items.filter(i => i.kot === 'ready').length;
+                const dot = t.status === 'bill_requested' ? 'bg-blue-500' : t.status === 'occupied' ? 'bg-amber-500' : 'bg-emerald-500';
+                return `
+                  <button onclick="selectTable(${t.id})" class="px-3.5 py-2 rounded-xl border text-xs font-bold shrink-0 flex items-center gap-2 transition ${active ? 'bg-zinc-800 border-amber-500 text-white' : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'}">
+                    <span class="w-2 h-2 rounded-full ${dot}"></span>
+                    T${t.id}
+                    ${readyCount > 0 ? `<span class="px-1.5 py-0.5 text-[10px] rounded-full bg-emerald-500 text-zinc-950 animate-pulse">${readyCount} Ready</span>` : ''}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Search + Categories -->
+            <div class="flex flex-col sm:flex-row gap-2 shrink-0">
+              <div class="relative flex-1">
+                <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input id="search-input" type="text" value="${state.searchQuery}" oninput="onSearch(this.value)" placeholder="Search dish or short code (e.g. bc, gn, pt)..." class="w-full h-11 pl-9 pr-3 rounded-xl bg-zinc-900 border border-zinc-800 text-sm focus:outline-none focus:border-amber-500" />
+              </div>
+              <div class="flex gap-1.5 overflow-x-auto scrollbar-hide">
+                ${CATEGORIES.map(c => `
+                  <button onclick="setCategory('${c}')" class="px-3 h-11 rounded-xl text-xs font-semibold shrink-0 border transition ${state.selectedCategory === c && !state.searchQuery ? 'bg-amber-500 text-zinc-950 border-amber-500' : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-zinc-800'}">${c}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Menu Grid -->
+            <div class="flex-1 overflow-y-auto grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 content-start pb-4">
+              ${filtered.map(m => `
+                <button onclick="addItem('${m.id}')" class="text-left p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-amber-500/60 active:scale-[0.98] transition flex flex-col justify-between min-h-[96px]">
+                  <div class="flex justify-between items-start gap-2">
+                    <span class="font-semibold text-sm leading-tight">${m.name}</span>
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-1 ${m.veg ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
+                  </div>
+                  <div class="flex justify-between items-end mt-3">
+                    <span class="text-sm font-bold text-amber-400">₹${m.price}</span>
+                    <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-950 text-zinc-500 border border-zinc-800">${m.code}</span>
+                  </div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- RIGHT: ACTIVE TABLE CART (WAITER: NO BILLING / NO DISCOUNTS) -->
+          <div class="w-full lg:w-[370px] border-t lg:border-t-0 lg:border-l border-zinc-800 bg-zinc-950 flex flex-col shrink-0 max-h-[46vh] lg:max-h-full">
+            <div class="p-4 border-b border-zinc-800 flex justify-between items-center">
+              <div>
+                <h2 class="text-base font-bold">Table ${table.id} Order</h2>
+                <p class="text-xs text-zinc-400">${table.seats} seats • Running subtotal ₹${subtotal}</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-bold uppercase ${table.status === 'bill_requested' ? 'bg-blue-500/20 text-blue-400' : table.status === 'occupied' ? 'bg-amber-500/20 text-amber-400' : 'bg-emerald-500/20 text-emerald-400'}">${table.status.replace('_', ' ')}</span>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-3 space-y-2.5">
+              ${table.items.length === 0 ? `
+                <div class="h-full flex flex-col items-center justify-center text-zinc-500 text-sm py-10">
+                  <i data-lucide="utensils" class="w-8 h-8 mb-2 opacity-40"></i>
+                  Tap menu items to punch order
+                </div>
+              ` : table.items.map(i => {
+                const menuRef = MENU.find(m => m.id === i.id);
+                return `
+                  <div class="p-3 rounded-xl bg-zinc-900 border ${i.kot === 'ready' ? 'border-emerald-500' : 'border-zinc-800'}">
+                    <div class="flex justify-between items-center gap-2">
+                      <div>
+                        <div class="text-sm font-semibold">${i.name}</div>
+                        <div class="text-xs text-zinc-400">₹${i.price} × ${i.qty} = ₹${i.price * i.qty}</div>
+                      </div>
+                      <div class="flex items-center gap-1.5">
+                        ${i.kot === 'draft' ? `
+                          <button onclick="updateQty('${i.uid}', -1)" class="w-8 h-8 rounded-lg bg-zinc-800 font-bold">-</button>
+                          <span class="w-6 text-center text-sm font-bold">${i.qty}</span>
+                          <button onclick="updateQty('${i.uid}', 1)" class="w-8 h-8 rounded-lg bg-zinc-800 font-bold">+</button>
+                        ` : i.kot === 'ready' ? `
+                          <button onclick="markServed(${table.id}, '${i.uid}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-bold animate-pulse">Mark Served</button>
+                        ` : `
+                          <span class="text-[10px] font-bold uppercase px-2 py-1 rounded-md ${i.kot === 'served' ? 'bg-zinc-800 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}">${i.kot}</span>
+                        `}
+                      </div>
+                    </div>
+                    ${i.kot === 'draft' && menuRef?.mods ? `
+                      <div class="flex flex-wrap gap-1.5 mt-2">
+                        ${menuRef.mods.map(mod => `
+                          <button onclick="toggleMod('${i.uid}', '${mod}')" class="px-2 py-0.5 rounded-md text-[10px] font-medium border transition ${i.mods.includes(mod) ? 'bg-amber-500/20 border-amber-500 text-amber-300' : 'bg-zinc-950 border-zinc-800 text-zinc-400'}">${mod}</button>
+                        `).join('')}
+                      </div>
+                    ` : i.mods.length ? `<div class="text-[11px] text-amber-300 mt-1">${i.mods.join(', ')}</div>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- WAITER ACTIONS ONLY -->
+            <div class="p-3 border-t border-zinc-800 space-y-2 bg-zinc-950">
+              <button onclick="sendKot()" ${draftCount === 0 ? 'disabled' : ''} class="w-full tap-btn rounded-xl font-bold text-sm transition flex items-center justify-center gap-2 ${draftCount > 0 ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950' : 'bg-zinc-900 text-zinc-600 cursor-not-allowed'}">
+                <i data-lucide="send" class="w-4 h-4"></i> Send KOT ${draftCount > 0 ? `(${draftCount} New)` : ''}
+              </button>
+              <button onclick="requestBill()" ${table.items.length === 0 || table.status === 'bill_requested' ? 'disabled' : ''} class="w-full tap-btn rounded-xl font-semibold text-xs border transition ${table.items.length > 0 && table.status !== 'bill_requested' ? 'border-blue-500/50 bg-blue-500/10 text-blue-400 hover:bg-blue-500/20' : 'border-zinc-800 text-zinc-600 cursor-not-allowed'}">
+                ${table.status === 'bill_requested' ? 'Bill Requested (Alerted Counter)' : 'Request Bill at Counter Desk'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCounter() {
+      const table = state.tables.find(t => t.id === state.selectedTableId);
+      const billQueue = state.tables.filter(t => t.status === 'bill_requested');
+      const { subtotal, discountAmt, gst, total } = calcBill(table);
+
+      return `
+        <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+          <!-- LEFT: FLOOR PLAN -->
+          <div class="flex-1 p-4 overflow-y-auto flex flex-col gap-4">
+            ${billQueue.length > 0 ? `
+              <div class="p-3 rounded-xl bg-blue-500/10 border border-blue-500/40 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 text-blue-400 text-sm font-bold">
+                  <span class="w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse"></span>
+                  Bill Requested: ${billQueue.map(t => `Table ${t.id}`).join(', ')}
+                </div>
+                <button onclick="selectTable(${billQueue[0].id})" class="px-3 py-1 rounded-lg bg-blue-500 text-white text-xs font-bold">Open T${billQueue[0].id}</button>
+              </div>
+            ` : ''}
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              ${state.tables.map(t => {
+                const b = calcBill(t);
+                const selected = t.id === state.selectedTableId;
+                const colors =
+                  t.status === 'bill_requested' ? 'border-blue-500 bg-blue-500/10' :
+                  t.status === 'occupied' ? 'border-amber-500/60 bg-amber-500/10' :
+                  'border-zinc-800 bg-zinc-900';
+                return `
+                  <button onclick="selectTable(${t.id})" class="p-4 rounded-2xl border-2 text-left transition flex flex-col justify-between h-32 ${colors} ${selected ? 'ring-2 ring-white/30' : ''}">
+                    <div class="flex justify-between items-center">
+                      <span class="text-lg font-black">T${t.id}</span>
+                      <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-zinc-950/60 text-zinc-300">${t.occupiedAt ? minutesAgo(t.occupiedAt) : `${t.seats} seats`}</span>
+                    </div>
+                    <div>
+                      <div class="text-xs uppercase font-bold ${t.status === 'bill_requested' ? 'text-blue-400' : t.status === 'occupied' ? 'text-amber-400' : 'text-emerald-400'}">${t.status.replace('_', ' ')}</div>
+                      <div class="text-base font-bold mt-0.5">${b.total > 0 ? `₹${b.total}` : '—'}</div>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- RIGHT: COUNTER BILLING & SETTLEMENT -->
+          <div class="w-full lg:w-[400px] border-t lg:border-t-0 lg:border-l border-zinc-800 bg-zinc-950 flex flex-col shrink-0">
+            <div class="p-4 border-b border-zinc-800 flex justify-between items-center">
+              <div>
+                <h2 class="text-base font-bold">Counter Bill — Table ${table.id}</h2>
+                <p class="text-xs text-zinc-400">${table.items.length} line item(s)</p>
+              </div>
+              <div class="flex gap-1">
+                ${[5, 10, 15].map(p => `
+                  <button onclick="applyDiscount(${p})" class="px-2 py-1 rounded-md text-[11px] font-bold border ${table.discount === p ? 'bg-amber-500 text-zinc-950 border-amber-500' : 'border-zinc-800 text-zinc-400 hover:bg-zinc-900'}">${p}% Off</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-4 space-y-2">
+              ${table.items.length === 0 ? `<div class="text-center text-zinc-500 text-sm py-12">Table is currently empty</div>` : table.items.map(i => `
+                <div class="flex justify-between items-center text-sm py-1.5 border-b border-zinc-900">
+                  <div>
+                    <div class="font-medium">${i.name} × ${i.qty}</div>
+                    ${i.mods.length ? `<div class="text-[11px] text-zinc-500">${i.mods.join(', ')}</div>` : ''}
+                  </div>
+                  <div class="flex items-center gap-3">
+                    <span class="font-semibold">₹${i.price * i.qty}</span>
+                    <button onclick="updateQty('${i.uid}', -${i.qty})" title="Void item" class="text-rose-500 hover:text-rose-400"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="p-4 border-t border-zinc-800 bg-zinc-950 space-y-3">
+              <div class="space-y-1 text-xs text-zinc-400">
+                <div class="flex justify-between"><span>Subtotal</span><span>₹${subtotal}</span></div>
+                ${discountAmt > 0 ? `<div class="flex justify-between text-emerald-400"><span>Discount (${table.discount}%)</span><span>-₹${discountAmt}</span></div>` : ''}
+                <div class="flex justify-between"><span>GST (5%)</span><span>₹${gst}</span></div>
+                <div class="flex justify-between text-base font-black text-white pt-1.5 border-t border-zinc-800"><span>Grand Total</span><span>₹${total}</span></div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2">
+                <button onclick="openPaymentModal('upi')" ${total === 0 ? 'disabled' : ''} class="tap-btn rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-zinc-900 disabled:text-zinc-600 font-bold text-xs transition">UPI / QR</button>
+                <button onclick="openPaymentModal('cash')" ${total === 0 ? 'disabled' : ''} class="tap-btn rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-zinc-900 disabled:text-zinc-600 font-bold text-xs transition">Cash</button>
+                <button onclick="openPaymentModal('card')" ${total === 0 ? 'disabled' : ''} class="tap-btn rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:bg-zinc-900 disabled:text-zinc-600 font-bold text-xs transition">Card</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKds() {
+      const tickets = state.tables
+        .map(t => ({ table: t, pending: t.items.filter(i => i.kot === 'pending') }))
+        .filter(x => x.pending.length > 0);
+
+      return `
+        <div class="flex-1 p-4 overflow-y-auto">
+          ${tickets.length === 0 ? `
+            <div class="h-full flex flex-col items-center justify-center text-zinc-500">
+              <i data-lucide="check-circle-2" class="w-12 h-12 mb-3 text-emerald-500/40"></i>
+              <div class="text-lg font-bold text-zinc-300">Kitchen All Caught Up</div>
+              <p class="text-xs mt-1">New KOT orders from Waiter View appear here instantly.</p>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${tickets.map(({ table, pending }) => `
+                <div class="rounded-2xl bg-zinc-900 border border-amber-500/40 p-4 flex flex-col justify-between gap-4">
+                  <div>
+                    <div class="flex justify-between items-center pb-3 border-b border-zinc-800">
+                      <span class="text-xl font-black">Table ${table.id}</span>
+                      <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-400">${pending.length} Pending</span>
+                    </div>
+                    <div class="mt-3 space-y-2.5">
+                      ${pending.map(i => `
+                        <div class="flex justify-between items-start gap-2">
+                          <div>
+                            <div class="text-sm font-bold">${i.qty}× ${i.name}</div>
+                            ${i.mods.length ? `<div class="text-xs text-amber-300">${i.mods.join(', ')}</div>` : ''}
+                          </div>
+                          <button onclick="markKotReady(${table.id}, '${i.uid}')" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-emerald-500 hover:text-zinc-950 text-xs font-bold transition">Ready</button>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                  <button onclick="markAllReady(${table.id})" class="w-full tap-btn rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-sm transition">Mark All Ready</button>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function render() {
+      // Update top pill tabs
+      ['waiter', 'counter', 'kds'].forEach(v => {
+        const el = document.getElementById(`tab-${v}`);
+        if (v === state.activeView) {
+          el.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-zinc-800 text-white shadow';
+        } else {
+          el.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-zinc-400 hover:text-white';
+        }
+      });
+
+      // Update live badges
+      const billReq = state.tables.some(t => t.status === 'bill_requested');
+      document.getElementById('badge-counter').classList.toggle('hidden', !billReq);
+
+      const pendingTotal = state.tables.reduce((s, t) => s + t.items.filter(i => i.kot === 'pending').length, 0);
+      const kdsBadge = document.getElementById('badge-kds');
+      kdsBadge.textContent = pendingTotal;
+      kdsBadge.classList.toggle('hidden', pendingTotal === 0);
+
+      document.getElementById('today-sales').textContent = `₹${state.todaySales}`;
+
+      // Render active screen
+      const app = document.getElementById('app');
+      if (state.activeView === 'waiter') app.innerHTML = renderWaiter();
+      else if (state.activeView === 'counter') app.innerHTML = renderCounter();
+      else app.innerHTML = renderKds();
+
+      lucide.createIcons();
+
+      // Restore search focus if typing
+      const si = document.getElementById('search-input');
+      if (si && state.searchQuery) {
+        si.focus();
+        si.setSelectionRange(si.value.length, si.value.length);
+      }
+    }
+
+    render();
+  </script>
+</body>
+</html>

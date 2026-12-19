@@ -431,35 +431,57 @@ export default function POSPage() {
     }
   }
 
+
   async function print(target: SessionBill) {
     if (!branchId) return;
 
     try {
       const result = await printBill({
         branchId,
+
+        // Restaurant and active branch
         restaurantName: pos.data?.restaurant?.name ?? "RESTOPOS",
         branchName: pos.data?.branch?.name ?? null,
+
+        // Active branch address
+        address: pos.data?.branch?.address ?? null,
+        city: pos.data?.branch?.city ?? null,
+        state: pos.data?.branch?.state ?? null,
+        pincode:
+          pos.data?.branch?.pincode == null
+            ? null
+            : String(pos.data.branch.pincode),
+        phone: pos.data?.branch?.phone ?? null,
+
         orderType: "dine_in",
         tableNumber: selectedTable?.table_number ?? null,
         sessionId: target.session?.id ?? null,
-        orderNumbers: target.orders.map((order) => order.order_number),
+
+        orderNumbers: target.orders.map(
+          (order) => order.order_number,
+        ),
+
         createdAt: new Date().toISOString(),
+
         items: target.items.map((item) => ({
           name: item.item_name,
           quantity: Number(item.quantity ?? 0),
           unitPrice: Number(item.unit_price ?? 0),
           total: Number(
             item.total ??
-            Number(item.unit_price ?? 0) * Number(item.quantity ?? 0),
+            Number(item.unit_price ?? 0) *
+            Number(item.quantity ?? 0),
           ),
           orderNumber: item.order_number ?? null,
           note: item.notes ?? null,
         })),
+
         subtotal: Number(target.subtotal ?? 0),
         tax: Number(target.tax ?? 0),
         discount: Number(target.discount ?? 0),
         deliveryCharge: Number(target.delivery_charge ?? 0),
         total: Number(target.total ?? 0),
+
         copies: 1,
       });
 
@@ -472,6 +494,7 @@ export default function POSPage() {
       );
     }
   }
+
 
   function printOrderBill() {
     if (!selectedOrder || !orderBill || !branchId) return;

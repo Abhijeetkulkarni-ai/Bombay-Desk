@@ -1,3 +1,4 @@
+
 import type { ReactNode } from "react";
 
 type Props = {
@@ -7,10 +8,11 @@ type Props = {
 
 export default function Field({ label, children }: Props) {
   return (
-    <label className="block min-w-0">
-      <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.07em] text-[#849089]">
+    <label className="app-field block min-w-0">
+      <span className="app-label mb-1 block text-[10px] font-semibold uppercase tracking-[0.07em]">
         {label}
       </span>
+
       {children}
     </label>
   );

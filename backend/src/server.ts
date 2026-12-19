@@ -12,7 +12,7 @@ import { menuRoutes } from "./routes/menu.js";
 import { kitchenRoutes } from "./routes/kitchen.js";
 import { ordersRoutes } from "./routes/orders.js";
 import { reportsRoutes } from "./routes/reports.js";
-
+import { profileRoutes } from "./routes/profile.js";
 import { printAgentPairingRoutes } from "./routes/print-agent-pairing.js";
 import { registerPrintSocket } from "./print/print.socket.js";
 
@@ -61,7 +61,9 @@ async function start() {
     await app.register(reportsRoutes, {
       prefix: "/api/v1",
     });
-
+    await app.register(profileRoutes, {
+      prefix: "/api/v1",
+    });
     // ============================================================
     // PRINT AGENT PAIRING
     // ============================================================

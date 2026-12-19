@@ -5,10 +5,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { env } from "../config/env.js";
 
-export type PrintPaper =
-  | "A4"
-  | "RECEIPT_80MM"
-  | "RECEIPT_58MM";
+export type PrintPaper = "A4" | "RECEIPT_80MM" | "RECEIPT_58MM";
 
 export interface ConnectedPrinter {
   name: string;
@@ -71,8 +68,7 @@ export interface PrintJobPayload {
 
 const agents = new Map<string, ConnectedAgent>();
 
-const posSocketsByBranch =
-  new Map<string, Set<WebSocket>>();
+const posSocketsByBranch = new Map<string, Set<WebSocket>>();
 
 /* ============================================================================
  * PAPER DEFAULTS
@@ -106,22 +102,16 @@ function getPaperDefaults(paper: PrintPaper) {
  * ========================================================================== */
 
 function getSupabase(): SupabaseClient {
-  return createClient(
-    env.supabaseUrl,
-    env.supabaseServiceRoleKey,
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
+  return createClient(env.supabaseUrl, env.supabaseServiceRoleKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
     },
-  );
+  });
 }
 
 function hash(value: string) {
-  return createHash("sha256")
-    .update(value)
-    .digest("hex");
+  return createHash("sha256").update(value).digest("hex");
 }
 
 function safeEqual(a: string, b: string) {
@@ -146,9 +136,7 @@ function normalizeNullable(value: unknown) {
   return normalized || null;
 }
 
-async function authenticateAgent(
-  payload: AgentRegisterPayload,
-) {
+async function authenticateAgent(payload: AgentRegisterPayload) {
   const credential = normalize(payload.credential);
   const agentId = normalize(payload.agentId);
   const deviceId = normalize(payload.deviceId);
@@ -173,10 +161,7 @@ async function authenticateAgent(
 
   const supabase = getSupabase();
 
-  const {
-    data: agent,
-    error,
-  } = await supabase
+  const { data: agent, error } = await supabase
     .from("print_agents")
     .select(
       `
@@ -194,9 +179,7 @@ async function authenticateAgent(
     .maybeSingle();
 
   if (error) {
-    throw new Error(
-      `Failed to authenticate Print Agent: ${error.message}`,
-    );
+    throw new Error(`Failed to authenticate Print Agent: ${error.message}`);
   }
 
   if (!agent) {
@@ -207,53 +190,32 @@ async function authenticateAgent(
     throw new Error("Print Agent is inactive.");
   }
 
-  const storedHash = String(
-    agent.credential_hash ?? "",
-  );
+  const storedHash = String(agent.credential_hash ?? "");
 
-  if (
-    !storedHash ||
-    !safeEqual(
-      storedHash,
-      hash(credential),
-    )
-  ) {
+  if (!storedHash || !safeEqual(storedHash, hash(credential))) {
     throw new Error("Invalid Print Agent credential.");
   }
 
-  if (
-    normalize(agent.device_id) !== deviceId
-  ) {
-    throw new Error(
-      "Print Agent device ID does not match.",
-    );
+  if (normalize(agent.device_id) !== deviceId) {
+    throw new Error("Print Agent device ID does not match.");
   }
 
-  if (
-    normalize(agent.restaurant_id) !== restaurantId
-  ) {
-    throw new Error(
-      "Print Agent restaurant does not match.",
-    );
+  if (normalize(agent.restaurant_id) !== restaurantId) {
+    throw new Error("Print Agent restaurant does not match.");
   }
 
-  const storedBranchId =
-    normalizeNullable(agent.branch_id);
+  const storedBranchId = normalizeNullable(agent.branch_id);
 
   if (storedBranchId !== branchId) {
-    throw new Error(
-      "Print Agent branch does not match.",
-    );
+    throw new Error("Print Agent branch does not match.");
   }
 
-  const { error: updateError } =
-    await supabase
-      .from("print_agents")
-      .update({
-        last_seen_at:
-          new Date().toISOString(),
-      })
-      .eq("id", agent.id);
+  const { error: updateError } = await supabase
+    .from("print_agents")
+    .update({
+      last_seen_at: new Date().toISOString(),
+    })
+    .eq("id", agent.id);
 
   if (updateError) {
     throw new Error(
@@ -270,10 +232,14 @@ async function authenticateAgent(
 
 async function authenticatePosToken(token: string) {
   const normalizedToken = normalize(token);
-  if (!normalizedToken) throw new Error("POS authentication token is required.");
+  if (!normalizedToken)
+    throw new Error("POS authentication token is required.");
 
   const supabase = getSupabase();
-  const { data: { user }, error } = await supabase.auth.getUser(normalizedToken);
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser(normalizedToken);
 
   if (error || !user) {
     throw new Error(error?.message ?? "Invalid or expired POS session.");
@@ -282,16 +248,25 @@ async function authenticatePosToken(token: string) {
 }
 
 function normalizePosBranchId(value: unknown) {
-  return String(value ?? "").normalize("NFKC").replace(/[\s\u200B-\u200D\uFEFF]/g, "").trim().toLowerCase();
+  return String(value ?? "")
+    .normalize("NFKC")
+    .replace(/[\s\u200B-\u200D\uFEFF]/g, "")
+    .trim()
+    .toLowerCase();
 }
 
 function addPosSocket(branchId: string, socket: WebSocket) {
   const key = normalizePosBranchId(branchId);
   if (!key) return;
   let sockets = posSocketsByBranch.get(key);
-  if (!sockets) { sockets = new Set<WebSocket>(); posSocketsByBranch.set(key, sockets); }
+  if (!sockets) {
+    sockets = new Set<WebSocket>();
+    posSocketsByBranch.set(key, sockets);
+  }
   sockets.add(socket);
-  console.log(`[POS] Socket joined branch ${branchId}. Active sockets: ${sockets.size}`);
+  console.log(
+    `[POS] Socket joined branch ${branchId}. Active sockets: ${sockets.size}`,
+  );
 }
 
 function removePosSocket(branchId: string | null, socket: WebSocket) {
@@ -301,7 +276,9 @@ function removePosSocket(branchId: string | null, socket: WebSocket) {
   if (!sockets) return;
   sockets.delete(socket);
   if (sockets.size === 0) posSocketsByBranch.delete(key);
-  console.log(`[POS] Socket removed from branch ${branchId}. Active sockets: ${sockets.size}`);
+  console.log(
+    `[POS] Socket removed from branch ${branchId}. Active sockets: ${sockets.size}`,
+  );
 }
 
 export function broadcastPosEvent(branchId: string, message: unknown) {
@@ -310,7 +287,11 @@ export function broadcastPosEvent(branchId: string, message: unknown) {
   const payload = JSON.stringify(message);
   for (const socket of sockets) {
     if (socket.readyState !== 1) continue;
-    try { socket.send(payload); } catch (error) { console.error("[POS] Broadcast failed:", error); }
+    try {
+      socket.send(payload);
+    } catch (error) {
+      console.error("[POS] Broadcast failed:", error);
+    }
   }
 }
 
@@ -318,124 +299,272 @@ export function broadcastPosEvent(branchId: string, message: unknown) {
  * WEBSOCKET CONNECTION
  * ========================================================================== */
 
-export function registerPrintSocket(
-  app: FastifyInstance,
-) {
-  app.get(
-    "/ws/print-agent",
-    { websocket: true },
-    (socket) => {
-      const connectionId = randomUUID();
+export function registerPrintSocket(app: FastifyInstance) {
+  app.get("/ws/print-agent", { websocket: true }, (socket) => {
+    const connectionId = randomUUID();
 
-      const state: SocketState = {
-        agentId: null,
-        authenticated: false,
-      };
+    const state: SocketState = {
+      agentId: null,
+      authenticated: false,
+    };
 
-      console.log(
-        `[PRINT] Agent socket connected: ${connectionId}`,
-      );
+    console.log(`[PRINT] Agent socket connected: ${connectionId}`);
 
-      const authenticationTimeout =
-        setTimeout(() => {
-          if (!state.authenticated) {
-            console.warn(
-              `[PRINT] Agent authentication timeout: ${connectionId}`,
-            );
+    const authenticationTimeout = setTimeout(() => {
+      if (!state.authenticated) {
+        console.warn(`[PRINT] Agent authentication timeout: ${connectionId}`);
 
-            try {
-              socket.send(
-                JSON.stringify({
-                  type: "agent.auth_failed",
-                  payload: {
-                    message:
-                      "Agent authentication timed out.",
-                  },
-                }),
-              );
-            } catch {
-              // Ignore send errors.
-            }
-
-            socket.close(
-              1008,
-              "Authentication required",
-            );
-          }
-        }, 10_000);
-
-      socket.on("message", (raw) => {
-        void handleAgentMessage(
-          socket,
-          state,
-          raw,
-        ).catch((error) => {
-          console.error(
-            "[PRINT] Agent message handling failed:",
-            error,
+        try {
+          socket.send(
+            JSON.stringify({
+              type: "agent.auth_failed",
+              payload: {
+                message: "Agent authentication timed out.",
+              },
+            }),
           );
-        });
-      });
-
-      socket.on("close", () => {
-        clearTimeout(authenticationTimeout);
-
-        const agentId = state.agentId;
-
-        if (agentId) {
-          const currentAgent =
-            agents.get(agentId);
-
-          if (
-            currentAgent?.socket === socket
-          ) {
-            agents.delete(agentId);
-          }
-
-          console.log(
-            `[PRINT] Agent disconnected: ${agentId}`,
-          );
-        } else {
-          console.log(
-            `[PRINT] Unauthenticated agent disconnected: ${connectionId}`,
-          );
+        } catch {
+          // Ignore send errors.
         }
-      });
 
-      socket.on("error", (error) => {
-        console.error(
-          `[PRINT] Agent socket error ${state.agentId ?? connectionId}:`,
-          error,
+        socket.close(1008, "Authentication required");
+      }
+    }, 10_000);
+
+    socket.on("message", (raw) => {
+      void handleAgentMessage(socket, state, raw).catch((error) => {
+        console.error("[PRINT] Agent message handling failed:", error);
+      });
+    });
+
+    socket.on("close", () => {
+      clearTimeout(authenticationTimeout);
+
+      const agentId = state.agentId;
+
+      if (agentId) {
+        const currentAgent = agents.get(agentId);
+
+        if (currentAgent?.socket === socket) {
+          agents.delete(agentId);
+        }
+
+        console.log(`[PRINT] Agent disconnected: ${agentId}`);
+      } else {
+        console.log(
+          `[PRINT] Unauthenticated agent disconnected: ${connectionId}`,
         );
-      });
-    },
-  );
+      }
+    });
 
-
+    socket.on("error", (error) => {
+      console.error(
+        `[PRINT] Agent socket error ${state.agentId ?? connectionId}:`,
+        error,
+      );
+    });
+  });
 
   /* ==========================================================================
-   * PRINT AGENT STATUS
+   * PRINT AGENT STATUS — AUTHENTICATED BRANCH LOOKUP
    * ======================================================================== */
 
-  app.get(
-    "/api/v1/print/agents",
-    async (_request, reply) => {
+  app.get("/api/v1/print/agents", async (request, reply) => {
+    const authorization = request.headers.authorization ?? "";
+    const [scheme, token] = authorization.trim().split(/\s+/);
+
+    if (scheme?.toLowerCase() !== "bearer" || !token) {
+      return reply.code(401).send({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
+
+    let user;
+
+    try {
+      user = await authenticatePosToken(token);
+    } catch {
+      return reply.code(401).send({
+        success: false,
+        message: "Invalid or expired POS session.",
+      });
+    }
+
+    try {
+      const query = request.query as {
+        branchId?: string;
+      };
+
+      const branchId = normalize(query.branchId);
+
+      if (!branchId) {
+        return reply.code(400).send({
+          success: false,
+          message: "branchId is required.",
+        });
+      }
+
+      const supabase = getSupabase();
+
+      const { data: branch, error: branchError } = await supabase
+        .from("branches")
+        .select("id, restaurant_id")
+        .eq("id", branchId)
+        .maybeSingle();
+
+      if (branchError) throw branchError;
+
+      if (!branch) {
+        return reply.code(404).send({
+          success: false,
+          message: "Branch not found.",
+        });
+      }
+
+      const { data: membership, error: membershipError } = await supabase
+        .from("restaurant_members")
+        .select("user_id")
+        .eq("user_id", user.id)
+        .eq("restaurant_id", branch.restaurant_id)
+        .maybeSingle();
+
+      if (membershipError) throw membershipError;
+
+      if (!membership) {
+        return reply.code(403).send({
+          success: false,
+          message: "You do not have access to this branch.",
+        });
+      }
+
+      const branchAgents = getAvailablePrintAgents().filter(
+        (agent) =>
+          normalizeBranchId(agent.branchId) === normalizeBranchId(branch.id),
+      );
+
       return reply.send({
         success: true,
-        agents: getAvailablePrintAgents(),
+        agents: branchAgents,
       });
-    },
-  );
+    } catch (error) {
+      request.log.error(error, "Print Agent status lookup failed.");
+
+      return reply.code(500).send({
+        success: false,
+        message: "Failed to check Print Agent connection.",
+      });
+    }
+  });
+
+
 
   /* ==========================================================================
    * TEST PRINT
    * ======================================================================== */
 
-  app.post(
-    "/api/v1/print/test",
-    async (request, reply) => {
+  app.post("/api/v1/print/test", async (request, reply) => {
+    const body = (request.body as PrintTestBody) ?? {};
+
+    if (!body.branchId) {
+      return reply.code(400).send({
+        success: false,
+        message: "branchId is required.",
+      });
+    }
+
+    const printerTarget = findAgentAndPrinter(body.branchId, body.printerName);
+
+    if (!printerTarget) {
+      return reply.code(503).send({
+        success: false,
+        message: body.printerName
+          ? `No available Print Agent/printer found for "${body.printerName}" in this branch.`
+          : "No available Print Agent or printer found for this branch.",
+      });
+    }
+
+    const { agent: resolvedAgent, printerName } = printerTarget;
+
+    const paper = body.paper || "A4";
+
+    const defaults = getPaperDefaults(paper);
+
+    const widthMm = body.widthMm ?? defaults.widthMm;
+
+    const heightMm = body.heightMm ?? defaults.heightMm;
+
+    const copies = Math.max(1, Math.min(body.copies ?? 1, 20));
+
+    const connectedAgents = getConnectedAgents();
+
+    if (connectedAgents.length === 0) {
+      return reply.code(503).send({
+        success: false,
+        message: "No Print Agent is connected.",
+      });
+    }
+
+    const jobId = randomUUID();
+
+    try {
+      sendPrintMessage(resolvedAgent.id, {
+        type: "print.test",
+        jobId,
+        payload: {
+          printerName,
+          paper,
+          widthMm,
+          heightMm,
+          copies,
+        },
+      });
+
+      return reply.send({
+        success: true,
+        jobId,
+        printerName,
+        paper,
+        widthMm,
+        heightMm,
+        copies,
+        agentId: resolvedAgent.id,
+        agentName: resolvedAgent.name,
+        message: "Print test sent to Print Agent.",
+      });
+    } catch (error) {
+      return reply.code(500).send({
+        success: false,
+        message: "Failed to send print test.",
+        error: String(error),
+      });
+    }
+  });
+
+  /* ==========================================================================
+   * KOT PRINT
+   * ======================================================================== */
+
+  app.post("/api/v1/print/kot", async (request, reply) => {
+    try {
       const body =
-        (request.body as PrintTestBody) ?? {};
+        (request.body as {
+          printerName?: string;
+          branchId?: string;
+          orderId?: string;
+          orderNumber?: string;
+          table_number?: string | null;
+          restaurantName?: string | null;
+          orderType?: string | null;
+          createdAt?: string;
+          notes?: string | null;
+          copies?: number;
+          items?: Array<{
+            name: string;
+            quantity: number;
+            note?: string | null;
+          }>;
+        }) ?? {};
 
       if (!body.branchId) {
         return reply.code(400).send({
@@ -460,401 +589,191 @@ export function registerPrintSocket(
 
       const { agent: resolvedAgent, printerName } = printerTarget;
 
-      const paper =
-        body.paper || "A4";
+      if (!body.orderId && !body.orderNumber) {
+        return reply.code(400).send({
+          success: false,
+          message: "orderId or orderNumber is required.",
+        });
+      }
 
-      const defaults =
-        getPaperDefaults(paper);
+      if (!Array.isArray(body.items) || body.items.length === 0) {
+        return reply.code(400).send({
+          success: false,
+          message: "At least one KOT item is required.",
+        });
+      }
 
-      const widthMm =
-        body.widthMm ??
-        defaults.widthMm;
+      const copies = Math.max(1, Math.min(Number(body.copies ?? 1), 20));
 
-      const heightMm =
-        body.heightMm ??
-        defaults.heightMm;
+      const typeMap: Record<string, string> = {
+        dine_in: "DINE-IN",
+        takeaway: "TAKEAWAY",
+        delivery: "DELIVERY",
+      };
 
-      const copies = Math.max(
-        1,
-        Math.min(
-          body.copies ?? 1,
-          20,
-        ),
+      const lines: string[] = [];
+
+      lines.push("KITCHEN ORDER TICKET");
+
+      lines.push("--------------------------------");
+
+      if (body.orderNumber) {
+        lines.push(`KOT: #${body.orderNumber}`);
+      }
+
+      if (body.orderType) {
+        lines.push(
+          `TYPE: ${typeMap[body.orderType] ?? body.orderType.toUpperCase()}`,
+        );
+      }
+
+      if (body.table_number) {
+        lines.push(`TABLE: ${body.table_number}`);
+      }
+
+      if (body.createdAt) {
+        lines.push(`TIME: ${new Date(body.createdAt).toLocaleString("en-IN")}`);
+      }
+
+      lines.push("--------------------------------");
+
+      for (const item of body.items) {
+        const quantity = Number(item.quantity) || 0;
+
+        lines.push(`${quantity}x ${item.name}`);
+
+        if (item.note) {
+          lines.push(`   NOTE: ${item.note}`);
+        }
+      }
+
+      if (body.notes) {
+        lines.push("--------------------------------");
+
+        lines.push("ORDER NOTE:");
+
+        lines.push(body.notes);
+      }
+
+      lines.push("--------------------------------");
+
+      lines.push("KITCHEN COPY");
+
+      const content = lines.join("\n");
+
+      const jobId = randomUUID();
+
+      sendPrintMessage(resolvedAgent.id, {
+        type: "print.job",
+        jobId,
+        payload: {
+          printerName,
+
+          paper: "RECEIPT_80MM",
+
+          widthMm: 80,
+
+          heightMm: 200,
+
+          copies,
+
+          content,
+        },
+      });
+
+      request.log.info(
+        {
+          jobId,
+          printerName,
+          agentId: resolvedAgent.id,
+          orderId: body.orderId,
+          orderNumber: body.orderNumber,
+        },
+        "KOT print job sent.",
       );
 
-      const connectedAgents =
-        getConnectedAgents();
+      return reply.send({
+        success: true,
+        jobId,
+        printerName,
+        agentId: resolvedAgent.id,
+        agentName: resolvedAgent.name,
+        paper: "RECEIPT_80MM",
+        widthMm: 80,
+        heightMm: 200,
+        copies,
+        message: "KOT sent to Print Agent.",
+      });
+    } catch (error) {
+      request.log.error(error, "KOT print failed.");
 
-      if (connectedAgents.length === 0) {
+      return reply.code(500).send({
+        success: false,
+        message: "Failed to send KOT to Print Agent.",
+        error: String(error),
+      });
+    }
+  });
+
+  app.post("/api/v1/print/bill", async (request, reply) => {
+    try {
+      const body = (request.body as BillPrintBody) ?? {};
+
+      if (!body.branchId) {
+        return reply.code(400).send({
+          success: false,
+          message: "branchId is required.",
+        });
+      }
+
+      const printerTarget = findAgentAndPrinter(
+        body.branchId,
+        body.printerName,
+      );
+
+      if (!printerTarget) {
         return reply.code(503).send({
           success: false,
-          message:
-            "No Print Agent is connected.",
+          message: body.printerName
+            ? `No available Print Agent/printer found for "${body.printerName}" in this branch.`
+            : "No available Print Agent or printer found for this branch.",
         });
       }
 
-      const jobId =
-        randomUUID();
+      const { agent: resolvedAgent, printerName } = printerTarget;
 
-      try {
-        sendPrintMessage(
-          resolvedAgent.id,
-          {
-            type: "print.test",
-            jobId,
-            payload: {
-              printerName,
-              paper,
-              widthMm,
-              heightMm,
-              copies,
-            },
-          },
-        );
-
-        return reply.send({
-          success: true,
-          jobId,
-          printerName,
-          paper,
-          widthMm,
-          heightMm,
-          copies,
-          agentId: resolvedAgent.id,
-          agentName: resolvedAgent.name,
-          message:
-            "Print test sent to Print Agent.",
-        });
-      } catch (error) {
-        return reply.code(500).send({
-          success: false,
-          message:
-            "Failed to send print test.",
-          error: String(error),
-        });
-      }
-    },
-  );
-
-    /* ==========================================================================
-   * KOT PRINT
-   * ======================================================================== */
-
-  app.post(
-    "/api/v1/print/kot",
-    async (request, reply) => {
-      try {
-        const body = (request.body as {
-          printerName?: string;
-          branchId?: string;
-          orderId?: string;
-          orderNumber?: string;
-          table_number?: string | null;
-          restaurantName?: string | null;
-          orderType?: string | null;
-          createdAt?: string;
-          notes?: string | null;
-          copies?: number;
-          items?: Array<{
-            name: string;
-            quantity: number;
-            note?: string | null;
-          }>;
-        }) ?? {};
-
-        if (!body.branchId) {
-          return reply.code(400).send({
-            success: false,
-            message: "branchId is required.",
-          });
-        }
-
-        const printerTarget = findAgentAndPrinter(
-          body.branchId,
-          body.printerName,
-        );
-
-        if (!printerTarget) {
-          return reply.code(503).send({
-            success: false,
-            message: body.printerName
-              ? `No available Print Agent/printer found for "${body.printerName}" in this branch.`
-              : "No available Print Agent or printer found for this branch.",
-          });
-        }
-
-        const { agent: resolvedAgent, printerName } = printerTarget;
-
-        if (
-          !body.orderId &&
-          !body.orderNumber
-        ) {
-          return reply.code(400).send({
-            success: false,
-            message:
-              "orderId or orderNumber is required.",
-          });
-        }
-
-        if (
-          !Array.isArray(body.items) ||
-          body.items.length === 0
-        ) {
-          return reply.code(400).send({
-            success: false,
-            message:
-              "At least one KOT item is required.",
-          });
-        }
-
-        const copies = Math.max(
-          1,
-          Math.min(
-            Number(body.copies ?? 1),
-            20,
-          ),
-        );
-
-        const typeMap: Record<
-          string,
-          string
-        > = {
-          dine_in: "DINE-IN",
-          takeaway: "TAKEAWAY",
-          delivery: "DELIVERY",
-        };
-
-        const lines: string[] = [];
-
-        lines.push(
-          "KITCHEN ORDER TICKET",
-        );
-
-        lines.push(
-          "--------------------------------",
-        );
-
-        if (body.orderNumber) {
-          lines.push(
-            `KOT: #${body.orderNumber}`,
-          );
-        }
-
-        if (body.orderType) {
-          lines.push(
-            `TYPE: ${
-              typeMap[
-                body.orderType
-              ] ??
-              body.orderType.toUpperCase()
-            }`,
-          );
-        }
-
-        if (body.table_number) {
-          lines.push(
-            `TABLE: ${body.table_number}`,
-          );
-        }
-
-        if (body.createdAt) {
-          lines.push(
-            `TIME: ${new Date(
-              body.createdAt,
-            ).toLocaleString("en-IN")}`,
-          );
-        }
-
-        lines.push(
-          "--------------------------------",
-        );
-
-        for (const item of body.items) {
-          const quantity =
-            Number(item.quantity) || 0;
-
-          lines.push(
-            `${quantity}x ${item.name}`,
-          );
-
-          if (item.note) {
-            lines.push(
-              `   NOTE: ${item.note}`,
-            );
-          }
-        }
-
-        if (body.notes) {
-          lines.push(
-            "--------------------------------",
-          );
-
-          lines.push(
-            "ORDER NOTE:",
-          );
-
-          lines.push(
-            body.notes,
-          );
-        }
-
-        lines.push(
-          "--------------------------------",
-        );
-
-        lines.push(
-          "KITCHEN COPY",
-        );
-
-        const content =
-          lines.join("\n");
-
-        const jobId =
-          randomUUID();
-
-        sendPrintMessage(
-          resolvedAgent.id,
-          {
-            type: "print.job",
-            jobId,
-            payload: {
-              printerName,
-
-              paper:
-                "RECEIPT_80MM",
-
-              widthMm: 80,
-
-              heightMm: 200,
-
-              copies,
-
-              content,
-            },
-          },
-        );
-
-        request.log.info(
-          {
-            jobId,
-            printerName,
-            agentId: resolvedAgent.id,
-            orderId: body.orderId,
-            orderNumber:
-              body.orderNumber,
-          },
-          "KOT print job sent.",
-        );
-
-        return reply.send({
-          success: true,
-          jobId,
-          printerName,
-          agentId: resolvedAgent.id,
-          agentName: resolvedAgent.name,
-          paper: "RECEIPT_80MM",
-          widthMm: 80,
-          heightMm: 200,
-          copies,
-          message:
-            "KOT sent to Print Agent.",
-        });
-      } catch (error) {
-        request.log.error(
-          error,
-          "KOT print failed.",
-        );
-
-        return reply.code(500).send({
-          success: false,
-          message:
-            "Failed to send KOT to Print Agent.",
-          error: String(error),
-        });
-      }
-    },
-  );
-
-app.post(
-  "/api/v1/print/bill",
-  async (request, reply) => {
-    try {
-      const body =
-        (request.body as BillPrintBody) ?? {};
-
-        if (!body.branchId) {
-          return reply.code(400).send({
-            success: false,
-            message: "branchId is required.",
-          });
-        }
-
-        const printerTarget = findAgentAndPrinter(
-          body.branchId,
-          body.printerName,
-        );
-
-        if (!printerTarget) {
-          return reply.code(503).send({
-            success: false,
-            message: body.printerName
-              ? `No available Print Agent/printer found for "${body.printerName}" in this branch.`
-              : "No available Print Agent or printer found for this branch.",
-          });
-        }
-
-        const { agent: resolvedAgent, printerName } = printerTarget;
-
-      if (
-        !Array.isArray(body.items) ||
-        body.items.length === 0
-      ) {
+      if (!Array.isArray(body.items) || body.items.length === 0) {
         return reply.code(400).send({
           success: false,
           message: "At least one bill item is required.",
         });
       }
 
-      if (
-        !body.restaurantName &&
-        !body.brandName
-      ) {
+      if (!body.restaurantName && !body.brandName) {
         return reply.code(400).send({
           success: false,
-          message:
-            "restaurantName or brandName is required for bill printing.",
+          message: "restaurantName or brandName is required for bill printing.",
         });
       }
 
-      const copies = Math.max(
-        1,
-        Math.min(
-          Number(body.copies ?? 1),
-          20,
-        ),
-      );
+      const copies = Math.max(1, Math.min(Number(body.copies ?? 1), 20));
 
-      const content =
-        buildDynamicBillContent(body);
+      const content = buildDynamicBillContent(body);
 
-      const jobId =
-        randomUUID();
+      const jobId = randomUUID();
 
-      sendPrintMessage(
-        resolvedAgent.id,
-        {
-          type: "print.job",
-          jobId,
-          payload: {
-            printerName,
-            paper: "RECEIPT_80MM",
-            widthMm: 80,
-            heightMm: 200,
-            copies,
-            content,
-          },
+      sendPrintMessage(resolvedAgent.id, {
+        type: "print.job",
+        jobId,
+        payload: {
+          printerName,
+          paper: "RECEIPT_80MM",
+          widthMm: 80,
+          heightMm: 200,
+          copies,
+          content,
         },
-      );
+      });
 
       request.log.info(
         {
@@ -877,24 +796,18 @@ app.post(
         widthMm: 80,
         heightMm: 200,
         copies,
-        message:
-          "Bill sent to thermal Print Agent.",
+        message: "Bill sent to thermal Print Agent.",
       });
     } catch (error) {
-      request.log.error(
-        error,
-        "Customer bill print failed.",
-      );
+      request.log.error(error, "Customer bill print failed.");
 
       return reply.code(500).send({
         success: false,
-        message:
-          "Failed to send bill to Print Agent.",
+        message: "Failed to send bill to Print Agent.",
         error: String(error),
       });
     }
-  },
-);
+  });
 }
 
 /* ============================================================================
@@ -1007,9 +920,7 @@ function buildDynamicBillContent(body: BillPrintBody) {
     body.address,
     body.addressLine1,
     body.addressLine2,
-    [body.city, body.state, body.pincode]
-      .filter(Boolean)
-      .join(", "),
+    [body.city, body.state, body.pincode].filter(Boolean).join(", "),
   ]
     .map(cleanPrintText)
     .filter(Boolean);
@@ -1083,19 +994,11 @@ function buildDynamicBillContent(body: BillPrintBody) {
 
   for (const item of items) {
     const quantity = Number(item.quantity) || 0;
-    const total =
-      Number.isFinite(Number(item.total))
-        ? Number(item.total)
-        : quantity * (Number(item.unitPrice) || 0);
+    const total = Number.isFinite(Number(item.total))
+      ? Number(item.total)
+      : quantity * (Number(item.unitPrice) || 0);
 
-    lines.push(
-      billItemLine(
-        quantity,
-        item.name,
-        total,
-        width,
-      ),
-    );
+    lines.push(billItemLine(quantity, item.name, total, width));
 
     if (item.note) {
       lines.push(`  NOTE: ${cleanPrintText(item.note)}`);
@@ -1152,20 +1055,40 @@ function buildDynamicBillContent(body: BillPrintBody) {
   return lines.join("\n");
 }
 
-
 /* ============================================================================
  * HANDLE POS WEBSOCKET MESSAGES
  * ========================================================================== */
 
-async function handlePosMessage(socket: WebSocket, state: PosSocketState, rawMessage: RawData) {
+async function handlePosMessage(
+  socket: WebSocket,
+  state: PosSocketState,
+  rawMessage: RawData,
+) {
   let message: any;
-  try { message = JSON.parse(rawMessage.toString()); }
-  catch { socket.send(JSON.stringify({ type: "connection.error", payload: { code: "INVALID_JSON", message: "Invalid JSON message." } })); return; }
+  try {
+    message = JSON.parse(rawMessage.toString());
+  } catch {
+    socket.send(
+      JSON.stringify({
+        type: "connection.error",
+        payload: { code: "INVALID_JSON", message: "Invalid JSON message." },
+      }),
+    );
+    return;
+  }
 
   if (!message || typeof message !== "object") return;
 
   if (!state.authenticated) {
-    socket.send(JSON.stringify({ type: "connection.error", payload: { code: "AUTH_REQUIRED", message: "Authenticate before sending POS messages." } }));
+    socket.send(
+      JSON.stringify({
+        type: "connection.error",
+        payload: {
+          code: "AUTH_REQUIRED",
+          message: "Authenticate before sending POS messages.",
+        },
+      }),
+    );
     socket.close(1008, "Authentication required");
     return;
   }
@@ -1176,32 +1099,89 @@ async function handlePosMessage(socket: WebSocket, state: PosSocketState, rawMes
       const branchId = normalize(payload.branchId);
       const restaurantId = normalizeNullable(payload.restaurantId);
       if (!branchId) {
-        socket.send(JSON.stringify({ type: "connection.error", payload: { code: "BRANCH_REQUIRED", message: "branchId is required." } }));
+        socket.send(
+          JSON.stringify({
+            type: "connection.error",
+            payload: {
+              code: "BRANCH_REQUIRED",
+              message: "branchId is required.",
+            },
+          }),
+        );
         return;
       }
-      if (state.branchId && state.branchId !== branchId) removePosSocket(state.branchId, socket);
+      if (state.branchId && state.branchId !== branchId)
+        removePosSocket(state.branchId, socket);
       state.branchId = branchId;
       state.restaurantId = restaurantId;
       addPosSocket(branchId, socket);
-      console.log("[POS] Client subscribed:", { userId: state.userId, restaurantId, branchId });
-      socket.send(JSON.stringify({ type: "pos.connected", payload: { userId: state.userId, branchId, restaurantId } }));
-      socket.send(JSON.stringify({ type: "dashboard.sync", payload: { branchId, timestamp: new Date().toISOString() } }));
+      console.log("[POS] Client subscribed:", {
+        userId: state.userId,
+        restaurantId,
+        branchId,
+      });
+      socket.send(
+        JSON.stringify({
+          type: "pos.connected",
+          payload: { userId: state.userId, branchId, restaurantId },
+        }),
+      );
+      socket.send(
+        JSON.stringify({
+          type: "dashboard.sync",
+          payload: { branchId, timestamp: new Date().toISOString() },
+        }),
+      );
       return;
     }
     case "ping":
-      socket.send(JSON.stringify({ type: "pong", payload: { timestamp: new Date().toISOString() } }));
+      socket.send(
+        JSON.stringify({
+          type: "pong",
+          payload: { timestamp: new Date().toISOString() },
+        }),
+      );
       return;
     case "heartbeat":
-      socket.send(JSON.stringify({ type: "heartbeat_ack", payload: { timestamp: new Date().toISOString() } }));
+      socket.send(
+        JSON.stringify({
+          type: "heartbeat_ack",
+          payload: { timestamp: new Date().toISOString() },
+        }),
+      );
       return;
     case "dashboard.sync":
-      socket.send(JSON.stringify({ type: "dashboard.sync", payload: { branchId: state.branchId, timestamp: new Date().toISOString() } }));
+      socket.send(
+        JSON.stringify({
+          type: "dashboard.sync",
+          payload: {
+            branchId: state.branchId,
+            timestamp: new Date().toISOString(),
+          },
+        }),
+      );
       return;
     case "orders.sync":
-      socket.send(JSON.stringify({ type: "orders.sync", payload: { branchId: state.branchId, timestamp: new Date().toISOString() } }));
+      socket.send(
+        JSON.stringify({
+          type: "orders.sync",
+          payload: {
+            branchId: state.branchId,
+            timestamp: new Date().toISOString(),
+          },
+        }),
+      );
       return;
     case "tables.sync":
-      socket.send(JSON.stringify({ type: "tables.sync", payload: { branchId: state.branchId, timestamp: new Date().toISOString() } }));
+      socket.send(
+        JSON.stringify({
+          type: "tables.sync",
+          payload: {
+            branchId: state.branchId,
+            timestamp: new Date().toISOString(),
+          },
+        }),
+      );
       return;
     default:
       console.log(`[POS] Unknown message type: ${String(message.type)}`);
@@ -1220,14 +1200,9 @@ async function handleAgentMessage(
   let message: any;
 
   try {
-    message = JSON.parse(
-      rawMessage.toString(),
-    );
+    message = JSON.parse(rawMessage.toString());
   } catch (error) {
-    console.error(
-      "[PRINT] Invalid agent message:",
-      error,
-    );
+    console.error("[PRINT] Invalid agent message:", error);
 
     try {
       socket.send(
@@ -1245,10 +1220,7 @@ async function handleAgentMessage(
     return;
   }
 
-  if (
-    !message ||
-    typeof message !== "object"
-  ) {
+  if (!message || typeof message !== "object") {
     return;
   }
 
@@ -1258,8 +1230,7 @@ async function handleAgentMessage(
         JSON.stringify({
           type: "agent.error",
           payload: {
-            message:
-              "Print Agent is already authenticated.",
+            message: "Print Agent is already authenticated.",
           },
         }),
       );
@@ -1267,91 +1238,54 @@ async function handleAgentMessage(
       return;
     }
 
-    const payload =
-      (message.payload ?? {}) as AgentRegisterPayload;
+    const payload = (message.payload ?? {}) as AgentRegisterPayload;
 
     try {
-      const agent =
-        await authenticateAgent(payload);
+      const agent = await authenticateAgent(payload);
 
-      const persistentAgentId =
-        String(agent.id);
+      const persistentAgentId = String(agent.id);
 
-      const existing =
-        agents.get(persistentAgentId);
+      const existing = agents.get(persistentAgentId);
 
-      if (
-        existing &&
-        existing.socket !== socket
-      ) {
+      if (existing && existing.socket !== socket) {
         try {
-          existing.socket.close(
-            1000,
-            "Agent connected from another session",
-          );
+          existing.socket.close(1000, "Agent connected from another session");
         } catch {
           // Ignore close errors.
         }
       }
 
-      const printers =
-        Array.isArray(payload.printers)
-          ? payload.printers
-          : [];
+      const printers = Array.isArray(payload.printers) ? payload.printers : [];
 
       agents.set(persistentAgentId, {
         id: persistentAgentId,
         socket,
-        deviceId: String(
-          agent.device_id,
-        ),
-        restaurantId: String(
-          agent.restaurant_id,
-        ),
-        branchId:
-          agent.branch_id
-            ? String(agent.branch_id)
-            : null,
+        deviceId: String(agent.device_id),
+        restaurantId: String(agent.restaurant_id),
+        branchId: agent.branch_id ? String(agent.branch_id) : null,
         name:
           normalize(payload.name) ||
-          String(
-            agent.name ??
-              "Bombay Desk Print Agent",
-          ),
+          String(agent.name ?? "Bombay Desk Print Agent"),
         platform:
-          normalize(payload.platform) ||
-          String(
-            agent.platform ??
-              "unknown",
-          ),
+          normalize(payload.platform) || String(agent.platform ?? "unknown"),
         printers,
       });
 
-      state.agentId =
-        persistentAgentId;
+      state.agentId = persistentAgentId;
       state.authenticated = true;
 
-      console.log(
-        `[PRINT] Agent authenticated: ${persistentAgentId}`,
-      );
+      console.log(`[PRINT] Agent authenticated: ${persistentAgentId}`);
 
       console.log(
         `[PRINT] Agent name: ${
           normalize(payload.name) ||
-          String(
-            agent.name ??
-              "Bombay Desk Print Agent",
-          )
+          String(agent.name ?? "Bombay Desk Print Agent")
         }`,
       );
 
-      console.log(
-        `[PRINT] Restaurant: ${agent.restaurant_id}`,
-      );
+      console.log(`[PRINT] Restaurant: ${agent.restaurant_id}`);
 
-      console.log(
-        `[PRINT] Branch: ${agent.branch_id ?? "none"}`,
-      );
+      console.log(`[PRINT] Branch: ${agent.branch_id ?? "none"}`);
 
       socket.send(
         JSON.stringify({
@@ -1359,30 +1293,22 @@ async function handleAgentMessage(
           payload: {
             agentId: persistentAgentId,
             deviceId: agent.device_id,
-            restaurantId:
-              agent.restaurant_id,
-            branchId:
-              agent.branch_id,
+            restaurantId: agent.restaurant_id,
+            branchId: agent.branch_id,
             name:
               normalize(payload.name) ||
               agent.name ||
               "Bombay Desk Print Agent",
             platform:
-              normalize(payload.platform) ||
-              agent.platform ||
-              "unknown",
+              normalize(payload.platform) || agent.platform || "unknown",
           },
         }),
       );
     } catch (error) {
       const messageText =
-        error instanceof Error
-          ? error.message
-          : String(error);
+        error instanceof Error ? error.message : String(error);
 
-      console.warn(
-        `[PRINT] Agent authentication failed: ${messageText}`,
-      );
+      console.warn(`[PRINT] Agent authentication failed: ${messageText}`);
 
       try {
         socket.send(
@@ -1397,26 +1323,19 @@ async function handleAgentMessage(
         // Ignore send errors.
       }
 
-      socket.close(
-        1008,
-        "Print Agent authentication failed",
-      );
+      socket.close(1008, "Print Agent authentication failed");
     }
 
     return;
   }
 
-  if (
-    !state.authenticated ||
-    !state.agentId
-  ) {
+  if (!state.authenticated || !state.agentId) {
     try {
       socket.send(
         JSON.stringify({
           type: "agent.auth_required",
           payload: {
-            message:
-              "Authenticate the Print Agent before sending messages.",
+            message: "Authenticate the Print Agent before sending messages.",
           },
         }),
       );
@@ -1424,45 +1343,29 @@ async function handleAgentMessage(
       // Ignore send errors.
     }
 
-    socket.close(
-      1008,
-      "Authentication required",
-    );
+    socket.close(1008, "Authentication required");
 
     return;
   }
 
-  const agent =
-    agents.get(state.agentId);
+  const agent = agents.get(state.agentId);
 
-  if (
-    !agent ||
-    agent.socket !== socket
-  ) {
-    socket.close(
-      1008,
-      "Invalid Print Agent session",
-    );
+  if (!agent || agent.socket !== socket) {
+    socket.close(1008, "Invalid Print Agent session");
 
     return;
   }
 
   switch (message.type) {
     case "agent.heartbeat": {
-      const supabase =
-        getSupabase();
+      const supabase = getSupabase();
 
-      const { error } =
-        await supabase
-          .from("print_agents")
-          .update({
-            last_seen_at:
-              new Date().toISOString(),
-          })
-          .eq(
-            "id",
-            agent.id,
-          );
+      const { error } = await supabase
+        .from("print_agents")
+        .update({
+          last_seen_at: new Date().toISOString(),
+        })
+        .eq("id", agent.id);
 
       if (error) {
         console.error(
@@ -1476,8 +1379,7 @@ async function handleAgentMessage(
           type: "agent.heartbeat_ack",
           payload: {
             agentId: agent.id,
-            timestamp:
-              new Date().toISOString(),
+            timestamp: new Date().toISOString(),
           },
         }),
       );
@@ -1486,29 +1388,19 @@ async function handleAgentMessage(
     }
 
     case "printer.list.result": {
-      const printers =
-        Array.isArray(
-          message.payload?.printers,
-        )
-          ? message.payload.printers
-          : [];
+      const printers = Array.isArray(message.payload?.printers)
+        ? message.payload.printers
+        : [];
 
-      agent.printers =
-        printers;
+      agent.printers = printers;
 
-      console.log(
-        `[PRINT] Printer list from ${agent.id}:`,
-        printers,
-      );
+      console.log(`[PRINT] Printer list from ${agent.id}:`, printers);
 
       break;
     }
 
     case "print.result": {
-      console.log(
-        `[PRINT] Print result from ${agent.id}:`,
-        message.payload,
-      );
+      console.log(`[PRINT] Print result from ${agent.id}:`, message.payload);
 
       break;
     }
@@ -1526,14 +1418,7 @@ async function handleAgentMessage(
  * ========================================================================== */
 
 export function getConnectedAgents() {
-  return Array.from(
-    agents.values(),
-  ).map(
-    ({
-      socket,
-      ...agent
-    }) => agent,
-  );
+  return Array.from(agents.values()).map(({ socket, ...agent }) => agent);
 }
 
 /* ============================================================================
@@ -1541,17 +1426,13 @@ export function getConnectedAgents() {
  * ========================================================================== */
 
 export function getAvailablePrintAgents() {
-  return Array.from(
-    agents.values(),
-  ).map((agent) => ({
+  return Array.from(agents.values()).map((agent) => ({
     id: agent.id,
     deviceId: agent.deviceId,
     name: agent.name,
     platform: agent.platform,
-    restaurantId:
-      agent.restaurantId,
-    branchId:
-      agent.branchId,
+    restaurantId: agent.restaurantId,
+    branchId: agent.branchId,
     connected: agent.socket.readyState === 1,
     printerCount: agent.printers.length,
     printers: agent.printers,
@@ -1661,9 +1542,7 @@ export function findAgentAndPrinter(
 
     for (const agent of branchAgents) {
       const printer = agent.printers.find(
-        (item) =>
-          item.name === requested &&
-          isPrinterUsable(item),
+        (item) => item.name === requested && isPrinterUsable(item),
       );
 
       if (printer) {
@@ -1685,16 +1564,11 @@ export function findAgentAndPrinter(
 
   for (const agent of branchAgents) {
     const printer = agent.printers.find(
-      (item) =>
-        item.isDefault === true &&
-        isPrinterUsable(item),
+      (item) => item.isDefault === true && isPrinterUsable(item),
     );
 
     if (printer) {
-      console.log(
-        "[PRINT RESOLVER] Default printer selected:",
-        printer.name,
-      );
+      console.log("[PRINT RESOLVER] Default printer selected:", printer.name);
 
       return {
         agent,
@@ -1707,8 +1581,7 @@ export function findAgentAndPrinter(
   for (const agent of branchAgents) {
     const printer = agent.printers.find(
       (item) =>
-        String(item.name ?? "").trim().length > 0 &&
-        isPrinterUsable(item),
+        String(item.name ?? "").trim().length > 0 && isPrinterUsable(item),
     );
 
     if (printer) {
@@ -1738,24 +1611,16 @@ export function findAgentForBranchPrinter(
   branchId: string,
   printerName: string,
 ) {
-  return findAgentAndPrinter(
-    branchId,
-    printerName,
-  )?.agent;
+  return findAgentAndPrinter(branchId, printerName)?.agent;
 }
 
 /* ============================================================================
  * FIND AGENT FOR RESTAURANT
  * ========================================================================== */
 
-export function findAgentForRestaurant(
-  restaurantId: string,
-) {
+export function findAgentForRestaurant(restaurantId: string) {
   for (const agent of agents.values()) {
-    if (
-      agent.restaurantId ===
-      restaurantId
-    ) {
+    if (agent.restaurantId === restaurantId) {
       return agent;
     }
   }
@@ -1764,12 +1629,7 @@ export function findAgentForRestaurant(
    * Development fallback.
    */
   if (restaurantId === "development") {
-    return (
-      Array.from(
-        agents.values(),
-      )[0] ??
-      undefined
-    );
+    return Array.from(agents.values())[0] ?? undefined;
   }
 
   return undefined;
@@ -1779,22 +1639,15 @@ export function findAgentForRestaurant(
  * SEND MESSAGE TO AGENT
  * ========================================================================== */
 
-export function sendPrintMessage(
-  agentId: string,
-  message: unknown,
-) {
+export function sendPrintMessage(agentId: string, message: unknown) {
   const agent = agents.get(agentId);
 
   if (!agent) {
-    throw new Error(
-      "Print Agent is not connected.",
-    );
+    throw new Error("Print Agent is not connected.");
   }
 
   if (agent.socket.readyState !== 1) {
-    throw new Error(
-      "Print Agent socket is not open.",
-    );
+    throw new Error("Print Agent socket is not open.");
   }
 
   try {
@@ -1810,58 +1663,36 @@ export function sendPrintMessage(
  * SEND NORMAL PRINT JOB
  * ========================================================================== */
 
-export function sendPrintJob(
-  agentId: string,
-  job: PrintJobPayload,
-) {
+export function sendPrintJob(agentId: string, job: PrintJobPayload) {
   if (!job.printerName) {
-    throw new Error(
-      "printerName is required.",
-    );
+    throw new Error("printerName is required.");
   }
 
   if (!job.content) {
-    throw new Error(
-      "Print content is required.",
-    );
+    throw new Error("Print content is required.");
   }
 
-  const paper =
-    job.paper ?? "A4";
+  const paper = job.paper ?? "A4";
 
-  const defaults =
-    getPaperDefaults(paper);
+  const defaults = getPaperDefaults(paper);
 
-  const widthMm =
-    job.widthMm ??
-    defaults.widthMm;
+  const widthMm = job.widthMm ?? defaults.widthMm;
 
-  const heightMm =
-    job.heightMm ??
-    defaults.heightMm;
+  const heightMm = job.heightMm ?? defaults.heightMm;
 
-  const copies = Math.max(
-    1,
-    Math.min(
-      job.copies ?? 1,
-      20,
-    ),
-  );
+  const copies = Math.max(1, Math.min(job.copies ?? 1, 20));
 
-  sendPrintMessage(
-    agentId,
-    {
-      type: "print.job",
-      jobId: randomUUID(),
+  sendPrintMessage(agentId, {
+    type: "print.job",
+    jobId: randomUUID(),
 
-      payload: {
-        ...job,
+    payload: {
+      ...job,
 
-        paper,
-        widthMm,
-        heightMm,
-        copies,
-      },
+      paper,
+      widthMm,
+      heightMm,
+      copies,
     },
-  );
+  });
 }

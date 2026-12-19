@@ -19,20 +19,23 @@ export function TotalsSummary({
   currency,
 }: Props) {
   const row =
-    "flex items-center justify-between gap-3 text-[12px] text-[#777d72] tabular-nums";
+    "flex items-center justify-between gap-3 text-xs text-[var(--muted)] tabular-nums";
+
+  const value =
+    "font-medium text-[var(--ink-secondary)]";
 
   return (
-    <dl className="space-y-2">
+    <dl className="space-y-2.5">
       <div className={row}>
         <dt>Subtotal</dt>
-        <dd className="font-medium text-[#424b3d]">
+        <dd className={value}>
           {money(subtotal, currency)}
         </dd>
       </div>
 
       <div className={row}>
         <dt>Tax</dt>
-        <dd className="font-medium text-[#424b3d]">
+        <dd className={value}>
           {money(tax, currency)}
         </dd>
       </div>
@@ -40,7 +43,7 @@ export function TotalsSummary({
       {discount > 0 && (
         <div className={row}>
           <dt>Discount</dt>
-          <dd className="font-medium text-[#527642]">
+          <dd className="font-medium text-[var(--ok)]">
             − {money(discount, currency)}
           </dd>
         </div>
@@ -49,18 +52,18 @@ export function TotalsSummary({
       {delivery_charge > 0 && (
         <div className={row}>
           <dt>Delivery charge</dt>
-          <dd className="font-medium text-[#424b3d]">
+          <dd className={value}>
             {money(delivery_charge, currency)}
           </dd>
         </div>
       )}
 
-      <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#e8ebe3] pt-3">
-        <dt className="text-sm font-semibold text-[#30372e]">
+      <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-3">
+        <dt className="text-sm font-semibold text-[var(--ink)]">
           Total payable
         </dt>
 
-        <dd className="text-lg font-bold tabular-nums tracking-tight text-[#527642]">
+        <dd className="text-lg font-bold tabular-nums tracking-tight text-[var(--accent)]">
           {money(total, currency)}
         </dd>
       </div>

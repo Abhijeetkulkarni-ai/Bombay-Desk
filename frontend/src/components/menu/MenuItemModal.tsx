@@ -15,7 +15,7 @@ import ModalShell from "./ModalShell";
 import ToggleRow from "./ToggleRow";
 
 const inputClass =
-  "h-11 w-full rounded-lg border border-[#e0e7e2] bg-white px-3 text-[13px] text-[#30372e] outline-none transition placeholder:text-[#a0aaa4] focus:border-[#244d3b] focus:ring-2 focus:ring-[#244d3b]/10 disabled:cursor-not-allowed disabled:bg-[#f5f7f5] disabled:opacity-70";
+  "app-control h-11 w-full rounded-lg px-3 text-[13px] disabled:cursor-not-allowed disabled:opacity-70";
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -155,7 +155,7 @@ export default function MenuItemModal({
           />
 
           {imagePreview ? (
-            <div className="relative h-36 overflow-hidden rounded-lg border border-[#e0e7e2] bg-[#f7f9f7]">
+            <div className="relative h-36 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-hover)]">
               <img
                 src={imagePreview}
                 alt="Menu item preview"
@@ -167,7 +167,7 @@ export default function MenuItemModal({
                   type="button"
                   onClick={() => imageInputRef.current?.click()}
                   disabled={saving}
-                  className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#244d3b] shadow-sm disabled:opacity-50"
+                  className="app-button app-button-secondary rounded-lg bg-[var(--surface)] px-3 py-2 text-xs shadow-sm disabled:opacity-50"
                 >
                   Change image
                 </button>
@@ -178,7 +178,7 @@ export default function MenuItemModal({
                 onClick={removeImage}
                 disabled={saving}
                 aria-label="Remove image"
-                className="absolute right-2 top-2 rounded-full bg-white p-2 text-[#58665e] shadow-sm hover:text-red-600 disabled:opacity-50"
+                className="app-icon-button absolute right-2 top-2 rounded-full bg-[var(--surface)] p-2 shadow-sm disabled:opacity-50"
               >
                 <X size={15} />
               </button>
@@ -188,18 +188,18 @@ export default function MenuItemModal({
               type="button"
               onClick={() => imageInputRef.current?.click()}
               disabled={saving}
-              className="flex h-28 w-full items-center justify-center rounded-lg border border-dashed border-[#d5dfd8] bg-[#f7f9f7] text-center transition hover:border-[#244d3b] disabled:opacity-50"
+              className="flex h-28 w-full items-center justify-center rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--surface-hover)] text-center transition-colors hover:border-[var(--accent)] disabled:opacity-50"
             >
               <div>
                 <ImagePlus
-                  className="mx-auto mb-1.5 text-[#849089]"
+                  className="mx-auto mb-1.5 text-[var(--muted)]"
                   size={24}
                   aria-hidden="true"
                 />
-                <p className="text-xs font-semibold text-[#58665e]">
+                <p className="text-xs font-semibold text-[var(--ink-secondary)]">
                   Add item image
                 </p>
-                <p className="mt-0.5 text-[10px] text-[#98a29d]">
+                <p className="mt-0.5 text-[10px] text-[var(--subtle)]">
                   JPG, PNG or WebP · Max 5 MB
                 </p>
               </div>
@@ -207,7 +207,9 @@ export default function MenuItemModal({
           )}
 
           {imageError && (
-            <p className="mt-1.5 text-xs text-red-600">{imageError}</p>
+            <p className="mt-1.5 text-xs text-[var(--err)]">
+              {imageError}
+            </p>
           )}
         </div>
 
@@ -250,7 +252,7 @@ export default function MenuItemModal({
             maxLength={1000}
             placeholder="Describe the item..."
             disabled={saving}
-            className="w-full resize-none rounded-lg border border-[#e0e7e2] bg-white px-3 py-2.5 text-[13px] text-[#30372e] outline-none transition placeholder:text-[#a0aaa4] focus:border-[#244d3b] focus:ring-2 focus:ring-[#244d3b]/10 disabled:cursor-not-allowed disabled:bg-[#f5f7f5] disabled:opacity-70"
+            className="app-textarea w-full resize-none rounded-lg px-3 py-2.5 text-[13px] disabled:cursor-not-allowed disabled:opacity-70"
           />
         </Field>
 
@@ -312,12 +314,12 @@ export default function MenuItemModal({
           disabled={saving}
         />
 
-        <div className="flex justify-end gap-2 border-t border-[#e0e7e2] pt-4">
+        <div className="flex justify-end gap-2 border-t border-[var(--border)] pt-4">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="h-10 rounded-lg border border-[#e0e7e2] bg-white px-4 text-[13px] font-semibold text-[#58665e] transition-colors hover:bg-[#f5f7f5] disabled:cursor-not-allowed disabled:opacity-50"
+            className="app-button app-button-secondary h-10 rounded-lg px-4 text-[13px] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Cancel
           </button>
@@ -331,7 +333,7 @@ export default function MenuItemModal({
               !price.trim() ||
               !taxRate.trim()
             }
-            className="h-10 rounded-lg bg-[#244d3b] px-5 text-[13px] font-semibold text-white transition-colors hover:bg-[#193d2e] disabled:cursor-not-allowed disabled:opacity-50"
+            className="app-button app-button-primary h-10 rounded-lg px-5 text-[13px] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving
               ? "Saving..."

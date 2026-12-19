@@ -2,7 +2,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Check, Armchair } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Check,
+  Armchair,
+} from "lucide-react";
 
 import type { OrderType, POSTable } from "@/lib/pos/types";
 
@@ -18,28 +23,28 @@ const STATUS: Record<
 > = {
   available: {
     label: "Available",
-    dot: "bg-emerald-500",
-    card: "border-[#dce9d5] bg-[#f6faf3]",
+    dot: "bg-[var(--ok)]",
+    card: "border-[var(--ok)]/30 bg-[var(--ok-bg)]",
   },
   occupied: {
     label: "Occupied",
-    dot: "bg-rose-500",
-    card: "border-[#f1dddd] bg-[#fff8f7]",
+    dot: "bg-[var(--err)]",
+    card: "border-[var(--err)]/30 bg-[var(--err-bg)]",
   },
   cleaning: {
     label: "Cleaning",
-    dot: "bg-slate-400",
-    card: "border-[#e5e8eb] bg-[#f7f8f9]",
+    dot: "bg-[var(--muted)]",
+    card: "border-[var(--border)] bg-[var(--surface-raised)]",
   },
   reserved: {
     label: "Reserved",
-    dot: "bg-amber-400",
-    card: "border-[#eee4c9] bg-[#fffcf4]",
+    dot: "bg-[var(--warn)]",
+    card: "border-[var(--warn)]/30 bg-[var(--warn-bg)]",
   },
   out_of_service: {
     label: "Out of service",
-    dot: "bg-zinc-400",
-    card: "border-[#e5e5e5] bg-[#f7f7f7]",
+    dot: "bg-[var(--subtle)]",
+    card: "border-[var(--border)] bg-[var(--surface-raised)]",
   },
 };
 
@@ -66,7 +71,7 @@ export function OrderContextBar({
 
     for (const table of tables) {
       const number = Number(
-        table.table_number.replace(/^table\s*/i, "").trim()
+        table.table_number.replace(/^table\s*/i, "").trim(),
       );
 
       if (!Number.isInteger(number) || number < 1) continue;
@@ -74,7 +79,8 @@ export function OrderContextBar({
       const existing = tableMap.get(number);
       const canonical = /^table\s*\d+$/i.test(table.table_number.trim());
       const existingCanonical =
-        existing && /^table\s*\d+$/i.test(existing.table_number.trim());
+        existing &&
+        /^table\s*\d+$/i.test(existing.table_number.trim());
 
       if (!existing || (canonical && !existingCanonical)) {
         tableMap.set(number, table);
@@ -90,10 +96,10 @@ export function OrderContextBar({
     () => [
       "All",
       ...Array.from(
-        new Set(uniqueTables.map((table) => table.section || "Indoor"))
+        new Set(uniqueTables.map((table) => table.section || "Indoor")),
       ).sort(),
     ],
-    [uniqueTables]
+    [uniqueTables],
   );
 
   const visibleTables = useMemo(
@@ -101,9 +107,9 @@ export function OrderContextBar({
       section === "All"
         ? uniqueTables
         : uniqueTables.filter(
-            (table) => (table.section || "Indoor") === section
+            (table) => (table.section || "Indoor") === section,
           ),
-    [uniqueTables, section]
+    [uniqueTables, section],
   );
 
   const counts = useMemo(
@@ -113,9 +119,9 @@ export function OrderContextBar({
           result[table.status] = (result[table.status] || 0) + 1;
           return result;
         },
-        {} as Record<string, number>
+        {} as Record<string, number>,
       ),
-    [uniqueTables]
+    [uniqueTables],
   );
 
   const handleTableSelect = (table: POSTable) => {
@@ -123,13 +129,21 @@ export function OrderContextBar({
     setExpanded(false);
   };
 
+  const statusLegend = [
+    { key: "available", label: "Free" },
+    { key: "occupied", label: "Occupied" },
+    { key: "reserved", label: "Reserved" },
+    { key: "cleaning", label: "Cleaning" },
+  ];
+
   return (
-    <div className="border-b border-[#e9ece5] bg-white px-3 py-2.5 sm:px-5 lg:px-6">
+    <div className="shrink-0 border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 sm:px-4 lg:px-5">
+      {/* Order type */}
       <div className="flex flex-wrap items-center gap-3">
         <div
           role="tablist"
           aria-label="Order type"
-          className="flex shrink-0 items-center border border-[#e7eae2] bg-[#f7f8f4] p-0.5"
+          className="flex shrink-0 items-center border border-[var(--border)] bg-[var(--bg)] p-0.5"
         >
           {TYPES.map((type) => {
             const active = orderType === type.id;
@@ -146,8 +160,8 @@ export function OrderContextBar({
                 }}
                 className={`flex h-8 items-center justify-center px-3 text-[11px] font-semibold transition-colors sm:px-4 ${
                   active
-                    ? "bg-[#527642] text-white"
-                    : "text-[#737c6c] hover:bg-[#edf1e8] hover:text-[#30372e]"
+                    ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                    : "text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]"
                 }`}
               >
                 {type.label}
@@ -157,37 +171,38 @@ export function OrderContextBar({
         </div>
 
         {orderType !== "dine_in" && (
-          <p className="text-[11px] text-[#858d7e]">
+          <p className="text-[11px] text-[var(--muted)]">
             No table required for {orderType}.
           </p>
         )}
       </div>
 
+      {/* Table selection */}
       {orderType === "dine_in" && (
         <div className="mt-2.5">
-          {/* Compact table overview */}
           <button
             type="button"
             onClick={() => setExpanded((value) => !value)}
             aria-expanded={expanded}
             className={`flex w-full flex-wrap items-center justify-between gap-3 border px-3 py-2.5 text-left transition-colors ${
               expanded
-                ? "border-[#b7c9aa] bg-[#f8faf6]"
-                : "border-[#e7eae2] bg-white hover:border-[#b7c9aa] hover:bg-[#fafbf8]"
+                ? "border-[var(--accent)] bg-[var(--surface-hover)]"
+                : "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--border-strong)]"
             }`}
           >
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center bg-[#edf2e8] text-[#527642]">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)]">
                 <Armchair size={16} />
               </div>
 
               <div className="min-w-0">
-                <p className="text-[11px] font-bold text-[#30372e]">
+                <p className="text-[11px] font-bold text-[var(--ink)]">
                   {selectedTable
                     ? selectedTable.table_number
                     : "Select a table"}
                 </p>
-                <p className="mt-0.5 text-[10px] text-[#858d7e]">
+
+                <p className="mt-0.5 text-[10px] text-[var(--muted)]">
                   {selectedTable
                     ? `${selectedTable.capacity} seats · ${selectedTable.section || "Indoor"}`
                     : `${uniqueTables.length} tables configured`}
@@ -197,24 +212,23 @@ export function OrderContextBar({
 
             <div className="flex flex-wrap items-center justify-end gap-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                {[
-                  { key: "available", label: "Free", color: "bg-emerald-500" },
-                  { key: "occupied", label: "Occupied", color: "bg-rose-500" },
-                  { key: "reserved", label: "Reserved", color: "bg-amber-400" },
-                  { key: "cleaning", label: "Cleaning", color: "bg-slate-400" },
-                ].map((item) => (
+                {statusLegend.map((item) => (
                   <span
                     key={item.key}
-                    className="flex items-center gap-1.5 text-[10px] text-[#737c6c]"
+                    className="flex items-center gap-1.5 text-[10px] text-[var(--muted)]"
                   >
-                    <span className={`h-1.5 w-1.5 ${item.color}`} />
+                    <span
+                      className={`h-1.5 w-1.5 ${STATUS[item.key].dot}`}
+                    />
                     {counts[item.key] || 0}
-                    <span className="hidden sm:inline">{item.label}</span>
+                    <span className="hidden sm:inline">
+                      {item.label}
+                    </span>
                   </span>
                 ))}
               </div>
 
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-[#e7eae2] text-[#737c6c]">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-[var(--border)] text-[var(--muted)]">
                 {expanded ? (
                   <ChevronUp size={15} />
                 ) : (
@@ -224,14 +238,15 @@ export function OrderContextBar({
             </div>
           </button>
 
-          {/* Expandable table selector */}
+          {/* Expandable selector */}
           {expanded && (
-            <div className="border border-t-0 border-[#e7eae2] bg-[#fafbf8] p-3">
+            <div className="border border-t-0 border-[var(--border)] bg-[var(--bg)] p-3">
               <div className="mb-3 flex items-center justify-between">
-                <p className="text-[11px] font-semibold text-[#30372e]">
+                <p className="text-[11px] font-semibold text-[var(--ink)]">
                   Choose a table
                 </p>
-                <span className="text-[10px] text-[#858d7e]">
+
+                <span className="text-[10px] text-[var(--muted)]">
                   {visibleTables.length} tables
                 </span>
               </div>
@@ -240,12 +255,13 @@ export function OrderContextBar({
                 <div className="mb-3 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {sections.map((item) => {
                     const active = section === item;
+
                     const total =
                       item === "All"
                         ? uniqueTables.length
                         : uniqueTables.filter(
                             (table) =>
-                              (table.section || "Indoor") === item
+                              (table.section || "Indoor") === item,
                           ).length;
 
                     return (
@@ -253,10 +269,11 @@ export function OrderContextBar({
                         key={item}
                         type="button"
                         onClick={() => setSection(item)}
+                        aria-pressed={active}
                         className={`flex shrink-0 items-center gap-2 border px-3 py-1.5 text-[10px] font-semibold transition-colors ${
                           active
-                            ? "border-[#527642] bg-[#edf2e8] text-[#456538]"
-                            : "border-[#e7eae2] bg-white text-[#737c6c] hover:bg-[#f3f5ef]"
+                            ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)]"
+                            : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
                         }`}
                       >
                         {item}
@@ -268,7 +285,7 @@ export function OrderContextBar({
               )}
 
               {visibleTables.length === 0 ? (
-                <p className="border border-dashed border-[#e7eae2] py-6 text-center text-xs text-[#858d7e]">
+                <p className="border border-dashed border-[var(--border)] py-6 text-center text-xs text-[var(--muted)]">
                   No tables available in this section.
                 </p>
               ) : (
@@ -292,18 +309,21 @@ export function OrderContextBar({
                           onClick={() => handleTableSelect(table)}
                           aria-pressed={selected}
                           title={`${table.table_number} · ${status?.label || table.status}`}
-                          className={`relative flex min-h-[55px] flex-col items-center justify-center gap-1 border px-2 py-2 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#73965b] disabled:cursor-not-allowed disabled:opacity-50 ${
+                          className={`relative flex min-h-[55px] flex-col items-center justify-center gap-1 border px-2 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50 ${
                             selected
-                              ? "border-[#527642] bg-[#527642] text-white"
-                              : `${status?.card || "border-[#e7eae2] bg-white"} text-[#30372e] hover:border-[#b7c9aa]`
+                              ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
+                              : `${status?.card || "border-[var(--border)] bg-[var(--surface)]"} text-[var(--ink)] hover:border-[var(--border-strong)]`
                           }`}
                         >
                           <span className="flex items-center gap-1.5">
                             <span
                               className={`h-1.5 w-1.5 ${
-                                selected ? "bg-white" : status?.dot || "bg-zinc-400"
+                                selected
+                                  ? "bg-[var(--accent-foreground)]"
+                                  : status?.dot || "bg-[var(--muted)]"
                               }`}
                             />
+
                             <span className="text-[11px] font-bold">
                               {table.table_number}
                             </span>
@@ -311,7 +331,9 @@ export function OrderContextBar({
 
                           <span
                             className={`text-[9px] ${
-                              selected ? "text-white/80" : "text-[#858d7e]"
+                              selected
+                                ? "text-[var(--accent-foreground)]/80"
+                                : "text-[var(--muted)]"
                             }`}
                           >
                             {table.capacity} seats

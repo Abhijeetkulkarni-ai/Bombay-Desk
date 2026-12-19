@@ -83,7 +83,7 @@ export default function TakeOrderDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-end bg-[#10261b]/35 backdrop-blur-[3px] sm:items-center lg:items-stretch"
+      className="fixed inset-0 z-[60] flex items-end justify-end bg-black/50 backdrop-blur-sm sm:items-center lg:items-stretch"
       onClick={() => {
         if (!creating) onClose();
       }}
@@ -92,18 +92,19 @@ export default function TakeOrderDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="take-order-title"
-        className="flex h-[100dvh] w-full max-w-[760px] flex-col overflow-hidden bg-[#f7f9f7] shadow-2xl sm:h-[96dvh] lg:h-full"
+        className="flex h-[100dvh] w-full max-w-[760px] flex-col overflow-hidden border border-[var(--border)] bg-[var(--bg)] shadow-2xl sm:h-[96dvh] lg:h-full"
         onClick={(event) => event.stopPropagation()}
       >
         {/* Header */}
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#e1e8e2] bg-white px-4 py-4 sm:px-6">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-4 sm:px-6">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#829087]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
               Waiter order
             </p>
+
             <h2
               id="take-order-title"
-              className="mt-1 text-xl font-semibold tracking-tight text-[#17251d]"
+              className="mt-1 text-xl font-semibold tracking-tight text-[var(--ink)]"
             >
               {selectedTable
                 ? `Table ${tableLabel ?? ""}`
@@ -116,7 +117,7 @@ export default function TakeOrderDrawer({
             onClick={onClose}
             disabled={creating}
             aria-label="Close drawer"
-            className="flex h-9 w-9 shrink-0 items-center justify-center bg-[#f2f5f3] text-[#65736b] transition hover:bg-[#e8eeea] disabled:opacity-40"
+            className="app-icon-button flex h-9 w-9 shrink-0 items-center justify-center disabled:opacity-40"
           >
             <X size={17} />
           </button>
@@ -129,16 +130,17 @@ export default function TakeOrderDrawer({
               {/* Table selection */}
               <section className="mb-5">
                 <div className="mb-2 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-[#33433a]">
+                  <p className="text-xs font-semibold text-[var(--ink)]">
                     Select table
                   </p>
-                  <span className="text-[10px] text-[#929c97]">
+
+                  <span className="app-muted text-[10px]">
                     {tables.length} tables
                   </span>
                 </div>
 
                 {tables.length === 0 ? (
-                  <p className="border border-[#e1e8e2] bg-white p-3 text-xs text-[#89958f]">
+                  <p className="app-empty border p-3 text-xs">
                     No tables available for this branch.
                   </p>
                 ) : (
@@ -151,10 +153,11 @@ export default function TakeOrderDrawer({
                           key={table.id}
                           type="button"
                           onClick={() => onSelectTable(table)}
+                          aria-pressed={isSelected}
                           className={`shrink-0 border px-3 py-2 text-xs font-semibold transition ${
                             isSelected
-                              ? "border-[#173f2d] bg-[#173f2d] text-white"
-                              : "border-[#dfe6e1] bg-white text-[#5e6b64] hover:bg-[#f2f6f3]"
+                              ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
+                              : "border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                           }`}
                         >
                           {getTableLabel(table.id, tables) ?? "Table"}
@@ -170,10 +173,11 @@ export default function TakeOrderDrawer({
                 <button
                   type="button"
                   onClick={() => onSelectCategory("all")}
+                  aria-pressed={activeCategory === "all"}
                   className={`shrink-0 px-3 py-2 text-[10px] font-semibold transition ${
                     activeCategory === "all"
-                      ? "bg-[#173f2d] text-white"
-                      : "bg-white text-[#68766f]"
+                      ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                      : "border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                   }`}
                 >
                   All items
@@ -184,10 +188,11 @@ export default function TakeOrderDrawer({
                     key={category.id}
                     type="button"
                     onClick={() => onSelectCategory(category.id)}
+                    aria-pressed={activeCategory === category.id}
                     className={`shrink-0 px-3 py-2 text-[10px] font-semibold transition ${
                       activeCategory === category.id
-                        ? "bg-[#173f2d] text-white"
-                        : "bg-white text-[#68766f]"
+                        ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                        : "border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                     }`}
                   >
                     {category.name}
@@ -196,21 +201,26 @@ export default function TakeOrderDrawer({
               </div>
 
               {/* Search */}
-              <div className="flex h-10 items-center gap-2 border border-[#dfe6e1] bg-white px-3">
-                <Search size={14} className="shrink-0 text-[#8a958f]" />
+              <div className="app-control flex h-10 items-center gap-2 px-3">
+                <Search
+                  size={14}
+                  className="app-muted shrink-0"
+                />
+
                 <input
                   value={menuSearch}
                   onChange={(event) => onSearch(event.target.value)}
                   placeholder="Search menu items..."
                   aria-label="Search menu items"
-                  className="min-w-0 flex-1 bg-transparent text-xs text-[#293930] outline-none placeholder:text-[#a0aaa4]"
+                  className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] outline-none placeholder:text-[var(--subtle)]"
                 />
+
                 {menuSearch && (
                   <button
                     type="button"
                     onClick={() => onSearch("")}
                     aria-label="Clear search"
-                    className="text-[#89958f] hover:text-[#26362d]"
+                    className="app-icon-button flex h-6 w-6 items-center justify-center"
                   >
                     <X size={14} />
                   </button>
@@ -220,21 +230,24 @@ export default function TakeOrderDrawer({
               {/* Menu grid */}
               <div className="mt-4">
                 <div className="mb-3 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-[#33433a]">
+                  <p className="text-xs font-semibold text-[var(--ink)]">
                     Menu items
                   </p>
-                  <span className="text-[10px] text-[#929c97]">
+
+                  <span className="app-muted text-[10px]">
                     {filteredMenu.length} available
                   </span>
                 </div>
 
                 {filteredMenu.length === 0 ? (
-                  <div className="flex min-h-[180px] flex-col items-center justify-center border border-dashed border-[#dfe7e1] bg-white text-center">
-                    <Search size={20} className="text-[#9aa69f]" />
-                    <p className="mt-3 text-xs font-semibold text-[#435148]">
+                  <div className="app-empty flex min-h-[180px] flex-col items-center justify-center border border-dashed text-center">
+                    <Search size={20} className="app-muted" />
+
+                    <p className="mt-3 text-xs font-semibold text-[var(--ink)]">
                       No menu items found
                     </p>
-                    <p className="mt-1 text-[10px] text-[#89958f]">
+
+                    <p className="app-muted mt-1 text-[10px]">
                       Try another search or category.
                     </p>
                   </div>
@@ -245,24 +258,24 @@ export default function TakeOrderDrawer({
                         key={item.id}
                         type="button"
                         onClick={() => onAdd(item)}
-                        className="group border border-[#e1e8e2] bg-white p-3 text-left transition hover:border-[#a9c9b4] hover:bg-[#fbfdfb]"
+                        className="app-card group p-3 text-left transition-colors hover:border-[var(--accent)] hover:bg-[var(--surface-hover)]"
                       >
-                        <p className="min-h-8 break-words text-xs font-semibold leading-4 text-[#293930]">
+                        <p className="min-h-8 break-words text-xs font-semibold leading-4 text-[var(--ink)]">
                           {item.name}
                         </p>
 
                         {item.description && (
-                          <p className="mt-1 line-clamp-2 text-[10px] leading-4 text-[#929c97]">
+                          <p className="mt-1 line-clamp-2 text-[10px] leading-4 text-[var(--muted)]">
                             {item.description}
                           </p>
                         )}
 
                         <div className="mt-3 flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-[#173f2d]">
+                          <span className="text-sm font-bold text-[var(--ink)]">
                             {currency.format(Number(item.price))}
                           </span>
 
-                          <span className="flex h-7 w-7 items-center justify-center bg-[#eef5f0] text-[#28764f] transition group-hover:bg-[#173f2d] group-hover:text-white">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-sm bg-[var(--accent-soft)] text-[var(--accent)] transition group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-foreground)]">
                             <Plus size={14} />
                           </span>
                         </div>
@@ -275,20 +288,21 @@ export default function TakeOrderDrawer({
           </main>
 
           {/* Cart section */}
-          <aside className="flex max-h-[43dvh] w-full shrink-0 flex-col border-t border-[#e1e8e2] bg-white lg:max-h-none lg:w-[310px] lg:border-l lg:border-t-0">
-            <div className="flex shrink-0 items-center justify-between border-b border-[#edf0ee] px-4 py-4">
+          <aside className="flex max-h-[43dvh] w-full shrink-0 flex-col border-t border-[var(--border)] bg-[var(--surface)] lg:max-h-none lg:w-[310px] lg:border-l lg:border-t-0">
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-4 py-4">
               <div>
-                <p className="text-sm font-semibold text-[#25352c]">
+                <p className="text-sm font-semibold text-[var(--ink)]">
                   Current order
                 </p>
-                <p className="mt-1 text-[10px] text-[#8a968f]">
+
+                <p className="app-muted mt-1 text-[10px]">
                   {selectedTable
                     ? `Table ${tableLabel}`
                     : "Choose a table first"}
                 </p>
               </div>
 
-              <div className="flex h-9 w-9 items-center justify-center bg-[#f1f5f2] text-[#54725e]">
+              <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-[var(--accent-soft)] text-[var(--accent)]">
                 <ShoppingBag size={16} />
               </div>
             </div>
@@ -296,12 +310,14 @@ export default function TakeOrderDrawer({
             {/* Cart items */}
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
               {cart.length === 0 ? (
-                <div className="flex min-h-[150px] flex-col items-center justify-center border border-dashed border-[#dfe7e1] text-center">
-                  <ShoppingBag size={20} className="text-[#a1aca5]" />
-                  <p className="mt-3 text-xs font-semibold text-[#536158]">
+                <div className="app-empty flex min-h-[150px] flex-col items-center justify-center border border-dashed text-center">
+                  <ShoppingBag size={20} className="app-muted" />
+
+                  <p className="mt-3 text-xs font-semibold text-[var(--ink)]">
                     Your order is empty
                   </p>
-                  <p className="mt-1 text-[10px] text-[#929c97]">
+
+                  <p className="app-muted mt-1 text-[10px]">
                     Add items from the menu.
                   </p>
                 </div>
@@ -310,13 +326,14 @@ export default function TakeOrderDrawer({
                   {cart.map((item) => (
                     <div
                       key={item.id}
-                      className="border border-[#edf0ee] p-3"
+                      className="app-card p-3"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <p className="min-w-0 break-words text-xs font-semibold leading-4 text-[#34443b]">
+                        <p className="min-w-0 break-words text-xs font-semibold leading-4 text-[var(--ink)]">
                           {item.name}
                         </p>
-                        <p className="shrink-0 text-xs font-semibold text-[#293930]">
+
+                        <p className="shrink-0 text-xs font-semibold text-[var(--ink)]">
                           {currency.format(
                             Number(item.price) * item.quantity,
                           )}
@@ -324,7 +341,7 @@ export default function TakeOrderDrawer({
                       </div>
 
                       <div className="mt-3 flex items-center justify-between">
-                        <span className="text-[10px] text-[#89958f]">
+                        <span className="app-muted text-[10px]">
                           {currency.format(Number(item.price))} each
                         </span>
 
@@ -335,12 +352,12 @@ export default function TakeOrderDrawer({
                               onQuantityChange(item.id, -1)
                             }
                             aria-label={`Decrease ${item.name} quantity`}
-                            className="flex h-7 w-7 items-center justify-center bg-[#f1f4f2] text-[#526158] transition hover:bg-[#e5ece7]"
+                            className="app-icon-button flex h-7 w-7 items-center justify-center"
                           >
                             <Minus size={12} />
                           </button>
 
-                          <span className="w-5 text-center text-xs font-semibold text-[#293930]">
+                          <span className="w-5 text-center text-xs font-semibold text-[var(--ink)]">
                             {item.quantity}
                           </span>
 
@@ -350,7 +367,7 @@ export default function TakeOrderDrawer({
                               onQuantityChange(item.id, 1)
                             }
                             aria-label={`Increase ${item.name} quantity`}
-                            className="flex h-7 w-7 items-center justify-center bg-[#f1f4f2] text-[#526158] transition hover:bg-[#e5ece7]"
+                            className="app-icon-button flex h-7 w-7 items-center justify-center"
                           >
                             <Plus size={12} />
                           </button>
@@ -363,12 +380,13 @@ export default function TakeOrderDrawer({
             </div>
 
             {/* Checkout footer */}
-            <footer className="shrink-0 border-t border-[#e7ece8] bg-white p-4">
+            <footer className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] p-4">
               <div className="mb-3 flex items-center justify-between">
-                <span className="text-xs text-[#7c8982]">
+                <span className="text-xs text-[var(--muted)]">
                   Order total
                 </span>
-                <span className="text-lg font-semibold text-[#223229]">
+
+                <span className="text-lg font-semibold text-[var(--ink)]">
                   {currency.format(total)}
                 </span>
               </div>
@@ -377,13 +395,14 @@ export default function TakeOrderDrawer({
                 type="button"
                 onClick={onConfirm}
                 disabled={!canConfirm}
-                className="flex h-11 w-full items-center justify-center gap-2 bg-[#173f2d] text-xs font-semibold text-white transition hover:bg-[#123524] disabled:cursor-not-allowed disabled:opacity-40"
+                className="app-button app-button-primary flex h-11 w-full items-center justify-center gap-2 text-xs disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {creating ? (
                   <RefreshCw size={14} className="animate-spin" />
                 ) : (
                   <CheckCircle2 size={14} />
                 )}
+
                 {creating ? "Creating order..." : "Confirm order"}
               </button>
             </footer>

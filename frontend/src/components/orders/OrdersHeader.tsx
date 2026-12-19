@@ -15,35 +15,35 @@ export default function OrdersHeader({
     <header className="flex items-center justify-between gap-4">
       <div className="min-w-0">
         {/* Breadcrumb */}
-        <nav className="hidden items-center gap-2 text-[11px] font-medium text-[#89958f] sm:flex">
+        <nav className="app-muted hidden items-center gap-2 text-[11px] font-medium sm:flex">
           <Link
             href="/dashboard"
-            className="transition-colors hover:text-[#176b45]"
+            className="transition-colors hover:text-[var(--accent)]"
           >
             Overview
           </Link>
 
           <ChevronRight size={12} />
 
-          <span className="text-[#23342b]">Orders</span>
+          <span className="text-[var(--ink)]">Orders</span>
         </nav>
 
         {/* Title */}
         <div className="flex items-center gap-2 sm:mt-1">
-          <h1 className="text-[27px] font-semibold tracking-tight text-[#15221b] sm:text-[34px]">
+          <h1 className="app-page-title text-[27px] sm:text-[34px]">
             Orders
           </h1>
 
           {refreshing && (
             <RefreshCw
               size={15}
-              className="animate-spin text-[#718079]"
+              className="animate-spin text-[var(--muted)]"
               aria-label="Refreshing orders"
             />
           )}
         </div>
 
-        <p className="mt-0.5 text-xs text-[#7b8981] sm:text-sm">
+        <p className="app-page-description mt-0.5 text-xs sm:text-sm">
           Live restaurant orders at a glance.
         </p>
       </div>
@@ -53,7 +53,7 @@ export default function OrdersHeader({
         type="button"
         onClick={onTakeOrder}
         aria-label="Take order"
-        className="flex h-10 shrink-0 items-center justify-center gap-2 bg-[#173f2d] px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-[#123524] active:bg-[#0e2d1e] sm:px-4 sm:text-sm"
+        className="app-button app-button-primary flex h-10 shrink-0 items-center justify-center gap-2 px-3 text-xs shadow-sm sm:px-4 sm:text-sm"
       >
         <ShoppingBag size={15} />
         <span className="hidden sm:inline">Take order</span>

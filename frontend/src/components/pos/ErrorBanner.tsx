@@ -1,3 +1,6 @@
+
+"use client";
+
 import { AlertCircle, X } from "lucide-react";
 
 export function ErrorBanner({
@@ -10,11 +13,11 @@ export function ErrorBanner({
   return (
     <div
       role="alert"
-      className="flex items-start gap-3 border border-[#efd5d1] bg-[#fff7f5] px-3.5 py-3 text-sm text-[#a34438]"
+      className="flex items-start gap-3 border border-[var(--err)]/30 bg-[var(--err-bg)] px-3.5 py-3 text-[var(--ink)]"
     >
       <AlertCircle
         size={17}
-        className="mt-0.5 shrink-0 text-[#c45d50]"
+        className="mt-0.5 shrink-0 text-[var(--err)]"
       />
 
       <p className="min-w-0 flex-1 text-xs font-medium leading-5">
@@ -25,7 +28,7 @@ export function ErrorBanner({
         type="button"
         onClick={onDismiss}
         aria-label="Dismiss"
-        className="flex h-7 w-7 shrink-0 items-center justify-center text-[#a66a62] transition-colors hover:bg-[#fce9e5] hover:text-[#963c32] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#c45d50]"
+        className="flex h-8 w-8 shrink-0 items-center justify-center text-[var(--muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
       >
         <X size={15} />
       </button>

@@ -26,31 +26,33 @@ export default function OrderRow({
         if (event.key === "Enter") onClick();
       }}
       tabIndex={0}
-      className="cursor-pointer border-b border-[#edf0ee] transition-colors last:border-b-0 hover:bg-[#f8faf8] focus-visible:bg-[#f3f7f4] focus-visible:outline-none"
+      className="cursor-pointer border-b border-[var(--border)] transition-colors last:border-b-0 hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
     >
       {/* Order details */}
       <td className="px-5 py-4">
-        <p className="text-sm font-semibold text-[#26372d]">
+        <p className="text-sm font-semibold text-[var(--ink)]">
           #{order.orderNumber}
         </p>
-        <p className="mt-1 text-[10px] text-[#909b95]">
+
+        <p className="app-muted mt-1 text-[10px]">
           {order.time} <span className="mx-1">•</span> {order.elapsed}
         </p>
       </td>
 
       {/* Customer */}
       <td className="px-4 py-4">
-        <p className="text-xs font-semibold text-[#3d4d44]">
+        <p className="text-xs font-semibold text-[var(--ink)]">
           {order.customer || "Guest"}
         </p>
-        <p className="mt-1 text-[10px] text-[#909b95]">
+
+        <p className="app-muted mt-1 text-[10px]">
           {order.table ? `Table ${order.table}` : "No table"}
         </p>
       </td>
 
       {/* Order type */}
       <td className="px-4 py-4">
-        <span className="text-xs font-medium text-[#68756e]">
+        <span className="text-xs font-medium text-[var(--ink-secondary)]">
           {order.type}
         </span>
       </td>
@@ -62,10 +64,11 @@ export default function OrderRow({
 
       {/* Amount */}
       <td className="px-4 py-4 text-right">
-        <p className="text-sm font-semibold text-[#293930]">
+        <p className="text-sm font-semibold text-[var(--ink)]">
           {currency.format(order.amount)}
         </p>
-        <p className="mt-1 text-[10px] text-[#909b95]">
+
+        <p className="app-muted mt-1 text-[10px]">
           {order.items} qty
         </p>
       </td>
@@ -81,7 +84,7 @@ export default function OrderRow({
                 onServe();
               }}
               disabled={serving}
-              className="bg-[#173f2d] px-3 py-2 text-[10px] font-semibold text-white transition hover:bg-[#123524] disabled:cursor-not-allowed disabled:opacity-50"
+              className="app-button app-button-primary app-button-sm disabled:cursor-not-allowed disabled:opacity-50"
             >
               {serving ? "Serving..." : "Serve"}
             </button>
@@ -94,7 +97,7 @@ export default function OrderRow({
               onClick();
             }}
             aria-label={`View order ${order.orderNumber} details`}
-            className="flex h-8 w-8 items-center justify-center text-[#89958f] transition hover:bg-[#f0f4f1] hover:text-[#34483b]"
+            className="app-icon-button flex h-8 w-8 items-center justify-center"
           >
             <MoreHorizontal size={17} />
           </button>

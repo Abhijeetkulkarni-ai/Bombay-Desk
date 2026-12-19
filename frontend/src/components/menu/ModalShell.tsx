@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
@@ -75,7 +76,7 @@ export default function ModalShell({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#10251b]/45 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/45 p-2 backdrop-blur-sm sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !closeDisabled) {
           onClose();
@@ -88,12 +89,12 @@ export default function ModalShell({
         aria-modal="true"
         aria-labelledby="menu-modal-title"
         tabIndex={-1}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto  border border-[#e0e7e2] bg-white p-5 shadow-[0_20px_60px_rgba(20,45,32,0.18)] outline-none"
+        className="my-auto max-h-[94dvh] w-full max-w-lg overflow-y-auto rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-xl outline-none sm:max-h-[90dvh] sm:p-5"
       >
-        <div className="mb-5 flex items-center justify-between border-b border-[#e0e7e2] pb-4">
+        <div className="mb-4 flex items-center justify-between border-b border-[var(--border)] pb-3 sm:mb-5 sm:pb-4">
           <h2
             id="menu-modal-title"
-            className="text-lg font-semibold tracking-[-0.03em] text-[#30372e]"
+            className="text-base font-semibold tracking-[-0.03em] text-[var(--ink)] sm:text-lg"
           >
             {title}
           </h2>
@@ -103,7 +104,7 @@ export default function ModalShell({
             onClick={onClose}
             disabled={closeDisabled}
             aria-label="Close modal"
-            className="rounded-lg p-2 text-[#849089] transition-colors hover:bg-[#f2f5f3] hover:text-[#30372e] disabled:cursor-not-allowed disabled:opacity-40"
+            className="app-icon-button rounded-lg p-1.5 disabled:cursor-not-allowed disabled:opacity-40 sm:p-2"
           >
             <X size={18} />
           </button>

@@ -1,3 +1,4 @@
+
 "use client";
 
 import type { ReactNode } from "react";
@@ -84,11 +85,11 @@ export default function AccountPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f6f8f5] text-[#17231d]">
+    <main className="min-h-screen bg-background text-foreground">
       <div className="p-5 sm:p-8">
         {/* PAGE HEADER */}
         <div className="mb-7">
-          <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#6d786f]">
+          <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             <UserRound size={14} />
             Account
             <ChevronRight size={13} />
@@ -101,7 +102,7 @@ export default function AccountPage() {
                 Account Settings
               </h1>
 
-              <p className="mt-2 max-w-xl text-sm leading-6 text-[#758178]">
+              <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
                 Manage your account, security, notifications and active
                 sessions.
               </p>
@@ -110,7 +111,7 @@ export default function AccountPage() {
             <button
               type="button"
               onClick={handleSave}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#17231d] px-5 text-sm font-semibold text-white transition hover:bg-[#246b45]"
+              className="app-button app-button-primary inline-flex h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold"
             >
               {saved ? <Check size={16} /> : <Save size={16} />}
               {saved ? "Saved" : "Save Changes"}
@@ -120,11 +121,10 @@ export default function AccountPage() {
 
         {/* SUCCESS MESSAGE */}
         {saved && (
-          <div className="mb-5 flex items-center gap-3 rounded-2xl border border-[#cfe1d4] bg-[#edf7ef] px-4 py-3 text-sm font-medium text-[#246b45]">
-            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#246b45] text-white">
+          <div className="mb-5 flex items-center gap-3 rounded-2xl border border-primary/20 bg-primary/10 px-4 py-3 text-sm font-medium text-primary">
+            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground">
               <Check size={15} />
             </div>
-
             Account settings saved successfully.
           </div>
         )}
@@ -133,7 +133,7 @@ export default function AccountPage() {
           {/* LEFT */}
           <div className="space-y-6">
             {/* ACCOUNT INFORMATION */}
-            <section className="rounded-3xl border border-[#e0e6df] bg-white shadow-[0_8px_30px_rgba(20,40,28,0.04)]">
+            <section className="app-card overflow-hidden rounded-3xl">
               <SectionHeader
                 icon={<UserRound size={18} />}
                 title="Account information"
@@ -142,20 +142,19 @@ export default function AccountPage() {
 
               <div className="p-5 sm:p-7">
                 <div className="flex items-center gap-4">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#063b2c] text-lg font-bold text-[#dff18e]">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-lg font-bold text-primary-foreground">
                     JD
                   </div>
 
                   <div>
                     <p className="text-sm font-semibold">John Doe</p>
-
-                    <p className="mt-1 text-xs text-[#89938b]">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Restaurant Owner
                     </p>
 
                     <a
                       href="/profile"
-                      className="mt-2 inline-block text-xs font-semibold text-[#246b45] hover:underline"
+                      className="mt-2 inline-block text-xs font-semibold text-primary hover:underline"
                     >
                       Manage profile
                     </a>
@@ -168,17 +167,14 @@ export default function AccountPage() {
                     value="john@thegreentable.in"
                     icon={<Mail size={15} />}
                   />
-
                   <ReadOnlyField
                     label="Account Role"
                     value="Restaurant Owner"
                   />
-
                   <ReadOnlyField
                     label="Workspace"
                     value="The Green Table"
                   />
-
                   <ReadOnlyField
                     label="Member Since"
                     value="September 2026"
@@ -188,7 +184,7 @@ export default function AccountPage() {
             </section>
 
             {/* SECURITY */}
-            <section className="rounded-3xl border border-[#e0e6df] bg-white shadow-[0_8px_30px_rgba(20,40,28,0.04)]">
+            <section className="app-card overflow-hidden rounded-3xl">
               <SectionHeader
                 icon={<ShieldCheck size={18} />}
                 title="Security"
@@ -227,7 +223,7 @@ export default function AccountPage() {
             </section>
 
             {/* NOTIFICATIONS */}
-            <section className="rounded-3xl border border-[#e0e6df] bg-white shadow-[0_8px_30px_rgba(20,40,28,0.04)]">
+            <section className="app-card overflow-hidden rounded-3xl">
               <SectionHeader
                 icon={<Bell size={18} />}
                 title="Notifications"
@@ -252,14 +248,14 @@ export default function AccountPage() {
             </section>
 
             {/* ACTIVE SESSIONS */}
-            <section className="rounded-3xl border border-[#e0e6df] bg-white shadow-[0_8px_30px_rgba(20,40,28,0.04)]">
+            <section className="app-card overflow-hidden rounded-3xl">
               <SectionHeader
                 icon={<Laptop size={18} />}
                 title="Active sessions"
                 description="Review the devices currently signed into your account."
               />
 
-              <div className="divide-y divide-[#edf0ed]">
+              <div className="divide-y divide-border">
                 {sessions.map((session) => (
                   <SessionRow
                     key={session.device}
@@ -268,11 +264,11 @@ export default function AccountPage() {
                 ))}
               </div>
 
-              <div className="border-t border-[#e8ece8] p-5 sm:px-7">
+              <div className="border-t border-border p-5 sm:px-7">
                 <button
                   type="button"
                   onClick={() => setSessionsOpen(true)}
-                  className="text-xs font-semibold text-[#246b45] hover:underline"
+                  className="text-xs font-semibold text-primary hover:underline"
                 >
                   Manage all sessions
                 </button>
@@ -280,17 +276,16 @@ export default function AccountPage() {
             </section>
 
             {/* DANGER ZONE */}
-            <section className="rounded-3xl border border-[#ead9d9] bg-white">
-              <div className="border-b border-[#f0dfdf] px-5 py-5 sm:px-7">
+            <section className="overflow-hidden rounded-3xl border border-destructive/30 bg-card">
+              <div className="border-b border-destructive/20 px-5 py-5 sm:px-7">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#fff0f0] text-[#b44747]">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
                     <AlertTriangle size={18} />
                   </div>
 
                   <div>
                     <h2 className="font-semibold">Danger zone</h2>
-
-                    <p className="mt-0.5 text-xs text-[#8b7979]">
+                    <p className="mt-0.5 text-xs text-muted-foreground">
                       Irreversible account actions.
                     </p>
                   </div>
@@ -299,11 +294,8 @@ export default function AccountPage() {
 
               <div className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-7">
                 <div>
-                  <p className="text-sm font-semibold">
-                    Delete account
-                  </p>
-
-                  <p className="mt-1 max-w-xl text-xs leading-5 text-[#89938b]">
+                  <p className="text-sm font-semibold">Delete account</p>
+                  <p className="mt-1 max-w-xl text-xs leading-5 text-muted-foreground">
                     Permanently remove your user account and access.
                   </p>
                 </div>
@@ -311,7 +303,7 @@ export default function AccountPage() {
                 <button
                   type="button"
                   onClick={() => setDeleteOpen(true)}
-                  className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl border border-[#e4caca] px-4 text-xs font-semibold text-[#b44747] transition hover:bg-[#fff5f5]"
+                  className="app-button app-button-danger inline-flex h-10 shrink-0 items-center justify-center rounded-xl px-4 text-xs font-semibold"
                 >
                   Delete Account
                 </button>
@@ -322,94 +314,68 @@ export default function AccountPage() {
           {/* RIGHT */}
           <div className="space-y-6">
             {/* ACCOUNT CARD */}
-            <section className="overflow-hidden rounded-3xl border border-[#e0e6df] bg-white">
-              <div className="bg-[#063b2c] p-6 text-white">
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#dff18e] text-lg font-bold text-[#063b2c]">
+            <section className="app-card overflow-hidden rounded-3xl">
+              <div className="bg-primary p-6 text-primary-foreground">
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-foreground text-lg font-bold text-primary">
                   JD
                 </div>
 
-                <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.15em] text-white/40">
+                <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.15em] text-primary-foreground/60">
                   Account
                 </p>
 
-                <h2 className="mt-2 text-xl font-semibold">
-                  John Doe
-                </h2>
-
-                <p className="mt-1 text-sm text-white/50">
+                <h2 className="mt-2 text-xl font-semibold">John Doe</h2>
+                <p className="mt-1 text-sm text-primary-foreground/70">
                   john@thegreentable.in
                 </p>
               </div>
 
               <div className="space-y-4 p-5">
-                <SummaryRow
-                  label="Role"
-                  value="Restaurant Owner"
-                />
-
-                <SummaryRow
-                  label="Workspace"
-                  value="The Green Table"
-                />
-
-                <SummaryRow
-                  label="Branch"
-                  value="Main Branch"
-                />
-
-                <SummaryRow
-                  label="Status"
-                  value="Active"
-                  status
-                />
+                <SummaryRow label="Role" value="Restaurant Owner" />
+                <SummaryRow label="Workspace" value="The Green Table" />
+                <SummaryRow label="Branch" value="Main Branch" />
+                <SummaryRow label="Status" value="Active" status />
               </div>
             </section>
 
             {/* SECURITY STATUS */}
-            <section className="rounded-3xl border border-[#e0e6df] bg-white p-5">
+            <section className="app-card rounded-3xl p-5">
               <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#edf5ef] text-[#246b45]">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
                   <ShieldCheck size={17} />
                 </div>
 
                 <div>
-                  <h3 className="text-sm font-semibold">
-                    Security status
-                  </h3>
-
-                  <p className="mt-1 text-xs leading-5 text-[#89938b]">
+                  <h3 className="text-sm font-semibold">Security status</h3>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
                     Your account security is currently being monitored.
                   </p>
                 </div>
               </div>
 
-              <div className="mt-5 rounded-2xl bg-[#f5f8f5] p-4">
+              <div className="mt-5 rounded-2xl bg-muted p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold">
-                    Password
-                  </span>
-
-                  <span className="rounded-full bg-[#e7f3e9] px-2 py-1 text-[9px] font-bold text-[#246b45]">
+                  <span className="text-xs font-semibold">Password</span>
+                  <span className="app-status app-status-online rounded-full px-2 py-1 text-[9px] font-bold">
                     Protected
                   </span>
                 </div>
 
-                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#dfe6df]">
-                  <div className="h-full w-[82%] rounded-full bg-[#246b45]" />
+                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-border">
+                  <div className="h-full w-[82%] rounded-full bg-primary" />
                 </div>
 
-                <p className="mt-2 text-[10px] text-[#89938b]">
+                <p className="mt-2 text-[10px] text-muted-foreground">
                   Last changed 30 days ago
                 </p>
               </div>
 
-              <div className="mt-3 rounded-2xl border border-[#e1e7e1] p-4">
+              <div className="mt-3 rounded-2xl border border-border p-4">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-xs font-semibold">
                     Two-factor authentication
                   </span>
-
-                  <span className="rounded-full bg-[#fff4df] px-2 py-1 text-[9px] font-bold text-[#9b6a1d]">
+                  <span className="app-status rounded-full px-2 py-1 text-[9px] font-bold">
                     Not enabled
                   </span>
                 </div>
@@ -417,7 +383,7 @@ export default function AccountPage() {
                 <button
                   type="button"
                   onClick={() => setTwoFactorOpen(true)}
-                  className="mt-3 text-xs font-semibold text-[#246b45] hover:underline"
+                  className="mt-3 text-xs font-semibold text-primary hover:underline"
                 >
                   Enable 2FA
                 </button>
@@ -425,46 +391,32 @@ export default function AccountPage() {
             </section>
 
             {/* QUICK LINKS */}
-            <section className="rounded-3xl border border-[#e0e6df] bg-white p-5">
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8b968e]">
+            <section className="app-card rounded-3xl p-5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
                 Quick links
               </p>
 
               <div className="mt-4 space-y-2">
                 <a
                   href="/profile"
-                  className="flex items-center justify-between rounded-xl border border-[#e1e7e1] px-3 py-3 text-xs font-semibold transition hover:bg-[#f7f9f7]"
+                  className="flex items-center justify-between rounded-xl border border-border px-3 py-3 text-xs font-semibold transition hover:bg-muted"
                 >
                   <span className="flex items-center gap-2">
-                    <UserRound
-                      size={15}
-                      className="text-[#246b45]"
-                    />
+                    <UserRound size={15} className="text-primary" />
                     My Profile
                   </span>
-
-                  <ChevronRight
-                    size={14}
-                    className="text-[#89938b]"
-                  />
+                  <ChevronRight size={14} className="text-muted-foreground" />
                 </a>
 
                 <a
                   href="/settings"
-                  className="flex items-center justify-between rounded-xl border border-[#e1e7e1] px-3 py-3 text-xs font-semibold transition hover:bg-[#f7f9f7]"
+                  className="flex items-center justify-between rounded-xl border border-border px-3 py-3 text-xs font-semibold transition hover:bg-muted"
                 >
                   <span className="flex items-center gap-2">
-                    <Settings
-                      size={15}
-                      className="text-[#246b45]"
-                    />
+                    <Settings size={15} className="text-primary" />
                     Restaurant Settings
                   </span>
-
-                  <ChevronRight
-                    size={14}
-                    className="text-[#89938b]"
-                  />
+                  <ChevronRight size={14} className="text-muted-foreground" />
                 </a>
               </div>
             </section>
@@ -486,14 +438,12 @@ export default function AccountPage() {
               value={currentPassword}
               onChange={setCurrentPassword}
             />
-
             <InputField
               label="New Password"
               type="password"
               value={newPassword}
               onChange={setNewPassword}
             />
-
             <InputField
               label="Confirm New Password"
               type="password"
@@ -501,18 +451,17 @@ export default function AccountPage() {
               onChange={setConfirmPassword}
             />
 
-            {confirmPassword &&
-              newPassword !== confirmPassword && (
-                <p className="text-xs font-medium text-[#b44747]">
-                  Passwords do not match.
-                </p>
-              )}
+            {confirmPassword && newPassword !== confirmPassword && (
+              <p className="text-xs font-medium text-destructive">
+                Passwords do not match.
+              </p>
+            )}
 
             <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setPasswordOpen(false)}
-                className="rounded-xl border border-[#dfe6df] px-4 py-2.5 text-xs font-semibold"
+                className="app-button app-button-secondary rounded-xl px-4 py-2.5 text-xs font-semibold"
               >
                 Cancel
               </button>
@@ -526,7 +475,7 @@ export default function AccountPage() {
                   !confirmPassword ||
                   newPassword !== confirmPassword
                 }
-                className="rounded-xl bg-[#246b45] px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                className="app-button app-button-primary rounded-xl px-4 py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Update Password
               </button>
@@ -542,8 +491,8 @@ export default function AccountPage() {
           description="Add an extra layer of protection to your account."
           onClose={() => setTwoFactorOpen(false)}
         >
-          <div className="rounded-2xl border border-[#dfe7df] bg-[#f7faf7] p-5">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#063b2c] text-[#dff18e]">
+          <div className="rounded-2xl border border-border bg-muted p-5">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
               <ShieldCheck size={21} />
             </div>
 
@@ -551,7 +500,7 @@ export default function AccountPage() {
               Protect your account
             </h3>
 
-            <p className="mt-2 text-xs leading-5 text-[#7d897f]">
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">
               Two-factor authentication adds another verification step
               when signing in.
             </p>
@@ -561,7 +510,7 @@ export default function AccountPage() {
             <button
               type="button"
               onClick={() => setTwoFactorOpen(false)}
-              className="rounded-xl border border-[#dfe6df] px-4 py-2.5 text-xs font-semibold"
+              className="app-button app-button-secondary rounded-xl px-4 py-2.5 text-xs font-semibold"
             >
               Cancel
             </button>
@@ -569,7 +518,7 @@ export default function AccountPage() {
             <button
               type="button"
               onClick={() => setTwoFactorOpen(false)}
-              className="rounded-xl bg-[#246b45] px-4 py-2.5 text-xs font-semibold text-white"
+              className="app-button app-button-primary rounded-xl px-4 py-2.5 text-xs font-semibold"
             >
               Continue Setup
             </button>
@@ -597,7 +546,7 @@ export default function AccountPage() {
           <button
             type="button"
             onClick={() => setSessionsOpen(false)}
-            className="mt-5 w-full rounded-xl border border-[#dfe6df] py-2.5 text-xs font-semibold"
+            className="app-button app-button-secondary mt-5 w-full rounded-xl py-2.5 text-xs font-semibold"
           >
             Done
           </button>
@@ -611,18 +560,17 @@ export default function AccountPage() {
           description="This action cannot be undone."
           onClose={() => setDeleteOpen(false)}
         >
-          <div className="rounded-2xl border border-[#efd6d6] bg-[#fff7f7] p-4">
+          <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4">
             <div className="flex gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ffe8e8] text-[#b44747]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
                 <AlertTriangle size={17} />
               </div>
 
               <div>
-                <p className="text-sm font-semibold text-[#8f3737]">
+                <p className="text-sm font-semibold text-destructive">
                   Delete your account?
                 </p>
-
-                <p className="mt-1 text-xs leading-5 text-[#9a6d6d]">
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
                   This is currently a frontend-only action. No real account
                   will be deleted yet.
                 </p>
@@ -634,7 +582,7 @@ export default function AccountPage() {
             <button
               type="button"
               onClick={() => setDeleteOpen(false)}
-              className="rounded-xl border border-[#dfe6df] px-4 py-2.5 text-xs font-semibold"
+              className="app-button app-button-secondary rounded-xl px-4 py-2.5 text-xs font-semibold"
             >
               Cancel
             </button>
@@ -642,7 +590,7 @@ export default function AccountPage() {
             <button
               type="button"
               onClick={() => setDeleteOpen(false)}
-              className="rounded-xl bg-[#b44747] px-4 py-2.5 text-xs font-semibold text-white"
+              className="app-button app-button-danger rounded-xl px-4 py-2.5 text-xs font-semibold"
             >
               Delete Account
             </button>
@@ -667,16 +615,15 @@ function SectionHeader({
   description: string;
 }) {
   return (
-    <div className="border-b border-[#e8ece8] px-5 py-5 sm:px-7">
+    <div className="border-b border-border px-5 py-5 sm:px-7">
       <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf5ef] text-[#246b45]">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
           {icon}
         </div>
 
         <div>
           <h2 className="font-semibold">{title}</h2>
-
-          <p className="mt-0.5 text-xs text-[#7d897f]">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             {description}
           </p>
         </div>
@@ -699,16 +646,15 @@ function ActionRow({
   onClick?: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#e1e7e1] bg-[#fafcfb] p-4">
+    <div className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-muted/50 p-4">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#246b45] shadow-sm">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-primary shadow-sm">
           {icon}
         </div>
 
         <div className="min-w-0">
           <p className="text-sm font-semibold">{title}</p>
-
-          <p className="mt-1 text-xs leading-5 text-[#7d897f]">
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
             {description}
           </p>
         </div>
@@ -718,7 +664,7 @@ function ActionRow({
         <button
           type="button"
           onClick={onClick}
-          className="shrink-0 rounded-xl border border-[#dfe6df] bg-white px-3.5 py-2 text-xs font-semibold text-[#246b45] transition hover:bg-[#f1f6f2]"
+          className="app-button app-button-secondary shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold"
         >
           {action}
         </button>
@@ -741,19 +687,15 @@ function ToggleRow({
   onChange: (value: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-5 rounded-2xl border border-[#e1e7e1] bg-[#fafcfb] p-4">
+    <div className="flex items-center justify-between gap-5 rounded-2xl border border-border bg-muted/50 p-4">
       <div>
         <p className="text-sm font-semibold">{title}</p>
-
-        <p className="mt-1 text-xs leading-5 text-[#7d897f]">
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">
           {description}
         </p>
       </div>
 
-      <Toggle
-        checked={checked}
-        onChange={onChange}
-      />
+      <Toggle checked={checked} onChange={onChange} />
     </div>
   );
 }
@@ -770,7 +712,7 @@ function Toggle({
       type="button"
       onClick={() => onChange(!checked)}
       className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-        checked ? "bg-[#246b45]" : "bg-[#d8dfd9]"
+        checked ? "bg-primary" : "bg-muted-foreground/30"
       }`}
       aria-pressed={checked}
     >
@@ -794,12 +736,12 @@ function SessionRow({
     <div
       className={`flex items-center justify-between gap-4 ${
         compact
-          ? "rounded-2xl border border-[#e1e7e1] p-4"
+          ? "rounded-2xl border border-border p-4"
           : "px-5 py-4 sm:px-7"
       }`}
     >
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#edf5ef] text-[#246b45]">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
           {session.icon === "mobile" ? (
             <Smartphone size={17} />
           ) : (
@@ -814,19 +756,19 @@ function SessionRow({
             </p>
 
             {session.current && (
-              <span className="rounded-full bg-[#e7f3e9] px-2 py-0.5 text-[8px] font-bold text-[#246b45]">
+              <span className="app-status app-status-online rounded-full px-2 py-0.5 text-[8px] font-bold">
                 Current
               </span>
             )}
           </div>
 
-          <p className="mt-1 text-[10px] text-[#89938b]">
+          <p className="mt-1 text-[10px] text-muted-foreground">
             {session.location}
           </p>
         </div>
       </div>
 
-      <div className="hidden shrink-0 items-center gap-1.5 text-[10px] text-[#89938b] sm:flex">
+      <div className="hidden shrink-0 items-center gap-1.5 text-[10px] text-muted-foreground sm:flex">
         <Clock3 size={12} />
         {session.lastActive}
       </div>
@@ -845,17 +787,10 @@ function ReadOnlyField({
 }) {
   return (
     <div>
-      <span className="mb-2 block text-sm font-semibold">
-        {label}
-      </span>
+      <span className="mb-2 block text-sm font-semibold">{label}</span>
 
-      <div className="flex h-11 items-center gap-2 rounded-xl border border-[#e1e7e1] bg-[#f8faf8] px-3.5 text-sm text-[#68756c]">
-        {icon && (
-          <span className="text-[#89958d]">
-            {icon}
-          </span>
-        )}
-
+      <div className="app-control flex h-11 items-center gap-2 rounded-xl px-3.5 text-sm">
+        {icon && <span className="text-muted-foreground">{icon}</span>}
         <span className="truncate">{value}</span>
       </div>
     </div>
@@ -873,13 +808,11 @@ function SummaryRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-4">
-      <span className="text-xs text-[#89938b]">
-        {label}
-      </span>
+      <span className="text-xs text-muted-foreground">{label}</span>
 
       {status ? (
-        <span className="flex items-center gap-1.5 text-xs font-semibold text-[#246b45]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#63a36e]" />
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+          <span className="h-1.5 w-1.5 rounded-full bg-primary" />
           {value}
         </span>
       ) : (
@@ -904,15 +837,13 @@ function InputField({
 }) {
   return (
     <label className="block">
-      <span className="mb-2 block text-sm font-semibold">
-        {label}
-      </span>
+      <span className="mb-2 block text-sm font-semibold">{label}</span>
 
       <input
         type={type}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-11 w-full rounded-xl border border-[#dfe6df] bg-white px-3.5 text-sm outline-none transition focus:border-[#246b45] focus:ring-4 focus:ring-[#246b45]/10"
+        className="app-control h-11 w-full rounded-xl px-3.5 text-sm outline-none transition focus:border-ring focus:ring-4 focus:ring-ring/15"
       />
     </label>
   );
@@ -930,16 +861,13 @@ function Modal({
   onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#063b2c]/30 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-[#dfe6df] bg-white shadow-2xl">
-        <div className="border-b border-[#e8ece8] px-5 py-5 sm:px-7">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-2xl">
+        <div className="border-b border-border px-5 py-5 sm:px-7">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-lg font-semibold">
-                {title}
-              </h2>
-
-              <p className="mt-1 text-xs leading-5 text-[#7d897f]">
+              <h2 className="text-lg font-semibold">{title}</h2>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
                 {description}
               </p>
             </div>
@@ -947,7 +875,7 @@ function Modal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg px-2 py-1 text-xs text-[#89938b] hover:bg-[#f4f6f4]"
+              className="rounded-lg px-2 py-1 text-xs text-muted-foreground transition hover:bg-muted"
               aria-label="Close"
             >
               ✕
@@ -955,9 +883,7 @@ function Modal({
           </div>
         </div>
 
-        <div className="p-5 sm:p-7">
-          {children}
-        </div>
+        <div className="p-5 sm:p-7">{children}</div>
       </div>
     </div>
   );

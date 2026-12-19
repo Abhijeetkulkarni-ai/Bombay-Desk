@@ -1,35 +1,76 @@
 "use client";
 
 import {
-  FormEvent,
+  useEffect,
+  useRef,
   useState,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
 } from "react";
-
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-
 import {
-  submitOnboarding,
-  type OnboardingPayload,
-} from "../../lib/api/onboarding";
+  AnimatePresence,
+  MotionConfig,
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+  type Variants,
+} from "motion/react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Armchair,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  LoaderCircle,
+  MapPin,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  Store,
+  Trash2,
+  X,
+  UtensilsCrossed,
+  Settings2,
+} from "lucide-react";
 
-const STEPS = [
-  "Restaurant",
-  "Location",
-  "Business",
-  "Tables",
-  "Menu",
-  "Complete",
-];
+import { BombayDeskLogo } from "@/components/brand/bombay-desk-logoi";
+import { submitOnboarding } from "../../lib/api/onboarding";
+import {
+  DEFAULT_CATEGORY_NAMES,
+  TABLE_SECTIONS,
+  TABLE_SHAPES,
+  nextTableNumber,
+  tableLayout,
+  type OnboardingPayload,
+} from "../../lib/api/onboarding-schema";
+
+import { useBranch } from "@/app/contexts/BranchContext";
+
+import { SetupWelcome } from "@/components/onboarding/setup-welcome";
 
 type TableItem = {
-  name: string;
+  id: string; // UI only, never sent
+  table_number: string;
   capacity: number;
   section: string;
+  shape: string;
+};
+
+type CategoryItem = {
+  id: string; // UI only, never sent
+  name: string;
 };
 
 type MenuItem = {
+  id: string; // UI only, never sent
   name: string;
-  category: string;
+  category: string; // name of a CategoryItem
   description: string;
   price: number;
   tax: number;
@@ -44,246 +85,230 @@ type StaffItem = {
   phone: string;
 };
 
+const STEPS = [
+  { label: "Restaurant", icon: Store },
+  { label: "Location", icon: MapPin },
+  { label: "Business", icon: Settings2 },
+  { label: "Tables", icon: Armchair },
+  { label: "Menu", icon: UtensilsCrossed },
+  { label: "Complete", icon: CheckCircle2 },
+];
+
+/* ============================================================
+   MOTION SYSTEM
+   One easing curve and a few shared variants drive the whole page.
+   <MotionConfig reducedMotion="user"> strips movement for people
+   who ask for less motion, so none of this needs per-element checks.
+   ============================================================ */
+
+const ease: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+const stagger: Variants = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.08, delayChildren: 0.08 } },
+};
+
+const item: Variants = {
+  hidden: { opacity: 0, y: 14 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease } },
+};
+
+/* headline lines slide up out of a mask */
+const rise: Variants = {
+  hidden: { y: "105%" },
+  show: { y: 0, transition: { duration: 0.8, ease } },
+};
+
+/* the step body: direction-aware slide, then its fields stagger in */
+const stepVariants: Variants = {
+  hidden: (direction: number) => ({ opacity: 0, x: direction * 28 }),
+  show: {
+    opacity: 1,
+    x: 0,
+    transition: {
+      duration: 0.35,
+      ease,
+      staggerChildren: 0.05,
+      delayChildren: 0.05,
+    },
+  },
+  exit: (direction: number) => ({
+    opacity: 0,
+    x: direction * -20,
+    transition: { duration: 0.18, ease },
+  }),
+};
+
+/* the big "01 / 06" number rolls like a counter */
+const counterVariants: Variants = {
+  enter: (direction: number) => ({ y: direction > 0 ? "100%" : "-100%" }),
+  center: { y: 0, transition: { duration: 0.35, ease } },
+  exit: (direction: number) => ({
+    y: direction > 0 ? "-100%" : "100%",
+    transition: { duration: 0.25, ease },
+  }),
+};
+
+const SHORT = "[@media(max-height:800px)]:hidden";
+const VERY_SHORT = "[@media(max-height:680px)]:hidden";
+
+function uid() {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 export default function OnboardingPage() {
   const router = useRouter();
+  const reduceMotion = useReducedMotion();
+  const listRef = useRef<HTMLDivElement>(null);
+  const { refreshBranches, setActiveBranch: setContextActiveBranch } = useBranch();
+  const [step, setStep] = useState(0);
+  const [direction, setDirection] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [showSetupWelcome, setShowSetupWelcome] = useState(false);
+  const [setupApiDone, setSetupApiDone] = useState(false);
+  const [restaurantName, setRestaurantName] = useState("");
+  const [restaurantType, setRestaurantType] = useState("Restaurant");
+  const [restaurantPhone, setRestaurantPhone] = useState("");
+  const [restaurantEmail, setRestaurantEmail] = useState("");
 
-  const [step, setStep] =
-    useState(0);
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [stateName, setStateName] = useState("");
+  const [pincode, setPincode] = useState("");
+  const [country, setCountry] = useState("India");
 
-  const [loading, setLoading] =
-    useState(false);
+  const [gstEnabled, setGstEnabled] = useState(false);
+  const [gstNumber, setGstNumber] = useState("");
+  const [currency, setCurrency] = useState("INR");
+  const [timezone, setTimezone] = useState("Asia/Kolkata");
 
-  const [error, setError] =
-    useState("");
+  const [tables, setTables] = useState<TableItem[]>([
+    { id: "t-1", table_number: "Table 1", capacity: 2, section: "Indoor", shape: "square" },
+    { id: "t-2", table_number: "Table 2", capacity: 4, section: "Indoor", shape: "square" },
+  ]);
 
-  /*
-   * ---------------------------------------------------------
-   * Restaurant
-   * ---------------------------------------------------------
-   */
-
-  const [
-    restaurantName,
-    setRestaurantName,
-  ] = useState("");
-
-  const [
-    restaurantType,
-    setRestaurantType,
-  ] = useState("Restaurant");
-
-  const [
-    restaurantPhone,
-    setRestaurantPhone,
-  ] = useState("");
-
-  const [
-    restaurantEmail,
-    setRestaurantEmail,
-  ] = useState("");
-
-  /*
-   * ---------------------------------------------------------
-   * Location
-   * ---------------------------------------------------------
-   */
-
-  const [
-    address,
-    setAddress,
-  ] = useState("");
-
-  const [
-    city,
-    setCity,
-  ] = useState("");
-
-  const [
-    stateName,
-    setStateName,
-  ] = useState("");
-
-  const [
-    pincode,
-    setPincode,
-  ] = useState("");
-
-  const [
-    country,
-    setCountry,
-  ] = useState("India");
-
-  /*
-   * ---------------------------------------------------------
-   * Business
-   * ---------------------------------------------------------
-   */
-
-  const [
-    gstEnabled,
-    setGstEnabled,
-  ] = useState(false);
-
-  const [
-    gstNumber,
-    setGstNumber,
-  ] = useState("");
-
-  const [
-    currency,
-    setCurrency,
-  ] = useState("INR");
-
-  const [
-    timezone,
-    setTimezone,
-  ] = useState(
-    "Asia/Kolkata",
+  const [categories, setCategories] = useState<CategoryItem[]>(
+    DEFAULT_CATEGORY_NAMES.map((name, index) => ({
+      id: `c-${index}`,
+      name,
+    })),
   );
+  const [newCategory, setNewCategory] = useState("");
 
-  /*
-   * ---------------------------------------------------------
-   * Tables
-   * ---------------------------------------------------------
-   */
+  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [staff] = useState<StaffItem[]>([]);
+  const [onboardingRequestId, setOnboardingRequestId] = useState("");
+  useEffect(() => {
+    const storageKey = "bombay-desk:onboarding-request-id";
 
-  const [tables, setTables] =
-    useState<TableItem[]>([
-      {
-        name: "Table 1",
-        capacity: 2,
-        section: "Main",
-      },
-      {
-        name: "Table 2",
-        capacity: 4,
-        section: "Main",
-      },
-    ]);
+    try {
+      let requestId = sessionStorage.getItem(storageKey);
 
-  /*
-   * ---------------------------------------------------------
-   * Menu
-   * ---------------------------------------------------------
-   */
-
-  const [menuItems, setMenuItems] =
-    useState<MenuItem[]>([]);
-
-  /*
-   * ---------------------------------------------------------
-   * Staff
-   * ---------------------------------------------------------
-   */
-
-  const [staff, setStaff] =
-    useState<StaffItem[]>([]);
-
-  /*
-   * ---------------------------------------------------------
-   * Helpers
-   * ---------------------------------------------------------
-   */
-
-  function nextStep() {
-    setError("");
-
-    if (step === 0) {
-      if (!restaurantName.trim()) {
-        setError(
-          "Please enter your restaurant name.",
-        );
-        return;
+      if (!requestId) {
+        requestId = crypto.randomUUID();
+        sessionStorage.setItem(storageKey, requestId);
       }
-    }
 
-    if (step === 1) {
-      if (!city.trim()) {
-        setError(
-          "Please enter your city.",
-        );
-        return;
-      }
+      setOnboardingRequestId(requestId);
+    } catch (error) {
+      console.error("Unable to initialize onboarding request ID:", error);
+      setError("Unable to initialize restaurant setup. Please refresh and try again.");
     }
-
-    if (step < STEPS.length - 1) {
-      setStep(
-        (current) =>
-          current + 1,
-      );
-    }
+  }, []);
+  function scrollListToEnd() {
+    requestAnimationFrame(() => {
+      const el = listRef.current;
+      if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    });
   }
+
+
 
   function previousStep() {
     setError("");
-
-    if (step > 0) {
-      setStep(
-        (current) =>
-          current - 1,
-      );
-    }
+    setDirection(-1);
+    setStep((current) => Math.max(current - 1, 0));
   }
 
-  /*
-   * ---------------------------------------------------------
-   * Tables
-   * ---------------------------------------------------------
-   */
+  function goToStep(index: number) {
+    if (index < step && !loading) {
+      setError("");
+      setDirection(-1);
+      setStep(index);
+    }
+  }
 
   function addTable() {
     setTables((current) => [
       ...current,
       {
-        name: `Table ${
-          current.length + 1
-        }`,
+        id: uid(),
+        table_number: nextTableNumber(current.map((t) => t.table_number)),
         capacity: 4,
-        section: "Main",
+        section: "Indoor",
+        shape: "square",
       },
     ]);
+    scrollListToEnd();
   }
 
-  function removeTable(
-    index: number,
-  ) {
-    setTables((current) =>
-      current.filter(
-        (_, i) => i !== index,
-      ),
-    );
+  function removeTable(id: string) {
+    setTables((current) => current.filter((table) => table.id !== id));
   }
 
   function updateTable(
-    index: number,
-    field: keyof TableItem,
+    id: string,
+    field: keyof Omit<TableItem, "id">,
     value: string | number,
   ) {
     setTables((current) =>
-      current.map(
-        (table, i) =>
-          i === index
-            ? {
-                ...table,
-                [field]: value,
-              }
-            : table,
+      current.map((table) =>
+        table.id === id ? { ...table, [field]: value } : table,
       ),
     );
   }
 
-  /*
-   * ---------------------------------------------------------
-   * Menu
-   * ---------------------------------------------------------
-   */
+  function addCategory() {
+    const name = newCategory.trim().replace(/\s+/g, " ");
+    if (!name) return;
+
+    if (categories.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+      setError(`"${name}" is already a category.`);
+      return;
+    }
+
+    setError("");
+    setCategories((current) => [...current, { id: uid(), name }]);
+    setNewCategory("");
+  }
+
+  function removeCategory(id: string) {
+    const target = categories.find((c) => c.id === id);
+    if (!target) return;
+
+    const remaining = categories.filter((c) => c.id !== id);
+    setCategories(remaining);
+
+    // items that used it move to the first remaining category
+    setMenuItems((current) =>
+      current.map((entry) =>
+        entry.category === target.name
+          ? { ...entry, category: remaining[0]?.name ?? "" }
+          : entry,
+      ),
+    );
+  }
 
   function addMenuItem() {
     setMenuItems((current) => [
       ...current,
       {
+        id: uid(),
         name: "",
-        category: "Main Course",
+        category: categories[0]?.name ?? "",
         description: "",
         price: 0,
         tax: 5,
@@ -291,191 +316,173 @@ export default function OnboardingPage() {
         available: true,
       },
     ]);
+    scrollListToEnd();
   }
 
-  function removeMenuItem(
-    index: number,
-  ) {
-    setMenuItems((current) =>
-      current.filter(
-        (_, i) => i !== index,
-      ),
-    );
+  function removeMenuItem(id: string) {
+    setMenuItems((current) => current.filter((entry) => entry.id !== id));
   }
 
   function updateMenuItem(
-    index: number,
-    field: keyof MenuItem,
-    value:
-      | string
-      | number
-      | boolean,
+    id: string,
+    field: keyof Omit<MenuItem, "id">,
+    value: string | number | boolean,
   ) {
     setMenuItems((current) =>
-      current.map(
-        (item, i) =>
-          i === index
-            ? {
-                ...item,
-                [field]: value,
-              }
-            : item,
+      current.map((entry) =>
+        entry.id === id ? { ...entry, [field]: value } : entry,
       ),
     );
   }
+  function nextStep() {
+    setError("");
 
-  /*
-   * ---------------------------------------------------------
-   * Staff
-   * ---------------------------------------------------------
-   */
+    if (step === 0 && !restaurantName.trim()) {
+      setError("Please enter your restaurant name.");
+      return;
+    }
 
-  function addStaff() {
-    setStaff((current) => [
-      ...current,
-      {
-        name: "",
-        role: "Waiter",
-        email: "",
-        phone: "",
-      },
-    ]);
+    if (step === 1 && !city.trim()) {
+      setError("Please enter your city.");
+      return;
+    }
+
+    setDirection(1);
+    setStep((current) => Math.min(current + 1, STEPS.length - 1));
   }
 
-  function removeStaff(
-    index: number,
-  ) {
-    setStaff((current) =>
-      current.filter(
-        (_, i) => i !== index,
-      ),
-    );
-  }
 
-  function updateStaff(
-    index: number,
-    field: keyof StaffItem,
-    value: string,
-  ) {
-    setStaff((current) =>
-      current.map(
-        (member, i) =>
-          i === index
-            ? {
-                ...member,
-                [field]: value,
-              }
-            : member,
-      ),
-    );
-  }
-
-  /*
-   * ---------------------------------------------------------
-   * Submit onboarding
-   * ---------------------------------------------------------
-   */
-
-  async function handleComplete(
-    event?: FormEvent,
-  ) {
+  async function handleComplete(event?: FormEvent) {
     event?.preventDefault();
+
+    if (loading) return;
 
     try {
       setLoading(true);
       setError("");
 
-      const payload: OnboardingPayload =
-        {
-          restaurant: {
-            name:
-              restaurantName.trim(),
-
-            type:
-              restaurantType.trim() ||
-              "Restaurant",
-
-            phone:
-              restaurantPhone.trim(),
-
-            email:
-              restaurantEmail.trim(),
-          },
-
-          location: {
-            address:
-              address.trim(),
-
-            city:
-              city.trim(),
-
-            state:
-              stateName.trim(),
-
-            pincode:
-              pincode.trim(),
-
-            country:
-              country.trim() ||
-              "India",
-          },
-
-          business: {
-            gstEnabled,
-
-            gstNumber:
-              gstNumber.trim(),
-
-            currency,
-
-            timezone,
-          },
-
-          tables,
-
-          menuItems:
-            menuItems.filter(
-              (item) =>
-                item.name.trim() !== "",
-            ),
-
-          staff:
-            staff.filter(
-              (member) =>
-                member.name.trim() !== "",
-            ),
-        };
-
-      console.log(
-        "📤 Sending onboarding:",
-        payload,
-      );
-
-      const result =
-        await submitOnboarding(
-          payload,
+      if (!onboardingRequestId) {
+        throw new Error(
+          "Restaurant setup is still initializing. Please refresh and try again.",
         );
+      }
 
-      console.log(
-        "✅ Onboarding completed:",
-        result,
-      );
+      // Display the waiting screen before starting the API request.
+      setSetupApiDone(false);
+      setShowSetupWelcome(true);
 
-      /*
-       * Backend successfully created
-       * the restaurant.
-       */
+      const payload: OnboardingPayload = {
+        onboardingRequestId,
 
-      router.replace(
-        "/dashboard",
-      );
+        restaurant: {
+          name: restaurantName.trim(),
+          type: restaurantType.trim() || "Restaurant",
+          phone: restaurantPhone.trim(),
+          email: restaurantEmail.trim(),
+        },
 
-      router.refresh();
+        location: {
+          address: address.trim(),
+          city: city.trim(),
+          state: stateName.trim(),
+          pincode: pincode.trim(),
+          country: country.trim() || "India",
+        },
+
+        business: {
+          gstEnabled,
+          gstNumber: gstNumber.trim(),
+          currency,
+          timezone,
+        },
+
+        tables: tables.map((t, index) => ({
+          table_number: t.table_number.trim(),
+          capacity: t.capacity,
+          section: t.section,
+          shape: t.shape,
+          ...tableLayout(index),
+        })),
+
+        menuCategories: categories.map((c, index) => ({
+          name: c.name,
+          description: null,
+          sort_order: index,
+          is_active: true,
+        })),
+
+
+        menuItems: menuItems
+          .filter((entry) => entry.name.trim() !== "")
+          .map(
+            ({
+              name,
+              category,
+              description,
+              price,
+              tax,
+              type,
+              available,
+            }) => ({
+              name: name.trim(),
+              category,
+              description,
+              price,
+              tax,
+              type: type as "veg" | "non_veg" | "egg",
+              available,
+            }),
+          ),
+
+
+        staff: staff.filter((member) => member.name.trim() !== ""),
+      };
+
+      const result = await submitOnboarding(payload);
+
+      if (!result.success) {
+        throw new Error(
+          result.message || "Unable to complete restaurant setup.",
+        );
+      }
+
+      if (!result.branch?.id) {
+        throw new Error(
+          "Restaurant setup completed, but no branch ID was returned. Please contact support.",
+        );
+      }
+
+      // Select the newly created Main Branch.
+      // Refresh the global branch list so the newly created branch is available.
+      await refreshBranches();
+
+      // Select the newly created Main Branch in the global context.
+      setContextActiveBranch(result.branch.id);
+
+      // Clear the request ID only after confirmed successful completion.
+      try {
+        sessionStorage.setItem(
+          "bombay-desk:onboarding-welcome",
+          JSON.stringify({
+            restaurantName: result.restaurant?.name || restaurantName.trim(),
+            restaurantId: result.restaurant?.id,
+            branchId: result.branch.id,
+            branchName: result.branch.name || "Main Branch",
+            city: city.trim(),
+          }),
+        );
+      } catch (storageError) {
+        console.error("Unable to save onboarding welcome details:", storageError);
+      }
+
+      // Allow the waiting screen to complete its ready animation.
+      setSetupApiDone(true);
     } catch (err) {
-      console.error(
-        "❌ Onboarding failed:",
-        err,
-      );
+      console.error("Onboarding failed:", err);
+
+      // Return to the form if setup fails.
+      setShowSetupWelcome(false);
+      setSetupApiDone(false);
 
       setError(
         err instanceof Error
@@ -487,2110 +494,1292 @@ export default function OnboardingPage() {
     }
   }
 
-  /*
-   * ---------------------------------------------------------
-   * UI
-   * ---------------------------------------------------------
-   */
 
+  const progress = ((step + 1) / STEPS.length) * 100;
+  const continueLabel = step === 4 ? "Review setup" : "Continue";
+
+
+  if (showSetupWelcome) {
+    return (
+      <SetupWelcome
+        restaurantName={restaurantName}
+        tables={tables.map((table) => ({
+          table_number: table.table_number,
+          shape: table.shape,
+        }))}
+        categories={categories.map((category) => category.name)}
+        menuItemCount={menuItems.filter(
+          (entry) => entry.name.trim() !== "",
+        ).length}
+        gstEnabled={gstEnabled}
+        apiDone={setupApiDone}
+        onFinished={() => {
+          try {
+            sessionStorage.removeItem(
+              "bombay-desk:onboarding-request-id",
+            );
+          } catch (storageError) {
+            console.error(
+              "Unable to clear onboarding request ID:",
+              storageError,
+            );
+          }
+
+          router.replace("/onboarding/welcome");
+          router.refresh();
+        }}
+      />
+    );
+  }
   return (
-    <main className="onboarding-shell">
-      <div className="onboarding-grid">
-        {/* -------------------------------------------------
-            Brand / offer panel
-        -------------------------------------------------- */}
-        <aside className="brand-panel">
-          <div className="brand-panel-inner">
-            <div className="brand-top">
-              <div className="brand-lockup">
-                <div className="brand-mark">✦</div>
-                <div>
-                  <div className="brand-name">BOMBAY DESK</div>
-                  <div className="brand-subtitle">
-                    RESTAURANT MANAGEMENT PLATFORM
-                  </div>
-                </div>
-              </div>
+    <MotionConfig reducedMotion="user">
+      <main className="flex h-dvh min-h-0 w-full overflow-hidden bg-[var(--bg)] text-[var(--ink)]">
+        <div className="grid h-full min-h-0 w-full grid-cols-1 lg:grid-cols-[minmax(300px,0.78fr)_minmax(0,1.22fr)]">
 
-              <div className="founder-badge">
-                <span className="founder-dot" />
-                FOUNDING 50 · LIMITED LAUNCH
-              </div>
-            </div>
-
-            <div className="brand-copy">
-              <p className="eyebrow eyebrow-light">
-                Welcome to Bombay Desk
-              </p>
-
-              <h2>
-                Your restaurant,
-                <br />
-                <em>without the chaos.</em>
-              </h2>
-
-              <p>
-                Set up your restaurant once and bring billing,
-                tables, menu, kitchen and daily operations into
-                one simple workspace.
-              </p>
-            </div>
-
-            <div className="founder-offer">
-              <div className="offer-label">
-                <span className="offer-pill">50</span>
-                FIRST 50 FOUNDERS
-              </div>
-
-              <h3>
-                Your first 12 months
-                <br />
-                are completely free.
-              </h3>
-
-              <p>
-                Join the founding launch and get your Bombay Desk
-                workspace ready for service.
-              </p>
-
-              <div className="offer-rule" />
-
-              <div className="offer-foot">
-                <span>FOUNDING OFFER</span>
-                <strong>12 MONTHS FREE</strong>
-              </div>
-            </div>
-
-            <div className="brand-points">
-              <span><b>✓</b> Full restaurant setup</span>
-              <span><b>✓</b> POS-ready workspace</span>
-              <span><b>✓</b> Built for everyday service</span>
-            </div>
-
-            <div className="brand-footer">
-              <span>© Bombay Desk</span>
-              <span>Restaurant management, simplified.</span>
-            </div>
-          </div>
-        </aside>
-
-        {/* -------------------------------------------------
-            Form panel
-        -------------------------------------------------- */}
-        <section className="form-panel">
-          <div className="form-panel-inner">
-            <header className="mobile-brand">
-              <div className="brand-lockup">
-                <div className="brand-mark brand-mark-dark">✦</div>
-                <div>
-                  <div className="brand-name brand-name-dark">BOMBAY DESK</div>
-                  <div className="brand-subtitle">
-                    RESTAURANT MANAGEMENT PLATFORM
-                  </div>
-                </div>
-              </div>
-
-              <div className="mobile-offer">
-                FIRST 50 FOUNDERS · 12 MONTHS FREE
-              </div>
-            </header>
-
-            <div className="form-topbar">
-              <div>
-                <p className="eyebrow">Restaurant setup</p>
-                <div className="step-counter">
-                  Step {step + 1} <span>/</span> {STEPS.length}
-                </div>
-              </div>
-
-              <div className="save-note">
-                <span className="save-dot" />
-                Your progress is saved as you continue
-              </div>
-            </div>
-
-            {/* Progress */}
-            <div className="progress-wrap">
-              <div className="progress-line">
-                <div
-                  className="progress-line-fill"
-                  style={{
-                    width: `${((step + 1) / STEPS.length) * 100}%`,
+          {/* BRAND PANEL */}
+          <motion.aside
+            variants={stagger}
+            initial="hidden"
+            animate="show"
+            className="relative hidden min-h-0 flex-col justify-between gap-4 overflow-y-auto overflow-x-hidden border-r border-[var(--border)] bg-[var(--surface)] p-6 lg:flex xl:p-10"
+          >
+            {/* decorative ring: scales in once, then drifts very slowly */}
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.85 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 1.4, ease }}
+                className="absolute -bottom-40 -right-48 h-[440px] w-[440px]"
+              >
+                <motion.div
+                  animate={reduceMotion ? undefined : { y: [0, -10, 0] }}
+                  transition={{
+                    duration: 9,
+                    repeat: Infinity,
+                    ease: "easeInOut",
                   }}
+                  className="h-full w-full rounded-full border border-[var(--border)] shadow-[0_0_0_45px_var(--accent-soft),0_0_0_90px_var(--surface)]"
                 />
-              </div>
-
-              <div className="progress-steps">
-                {STEPS.map((label, index) => {
-                  const active = index === step;
-                  const complete = index < step;
-
-                  return (
-                    <div
-                      key={label}
-                      className={`progress-step ${
-                        active ? "is-active" : ""
-                      } ${complete ? "is-complete" : ""}`}
-                    >
-                      <div className="progress-icon">
-                        {complete ? "✓" : index + 1}
-                      </div>
-                      <span>{label}</span>
-                    </div>
-                  );
-                })}
-              </div>
+              </motion.div>
             </div>
 
-            <div className="content-card">
-              {error && (
-                <div className="error-banner" role="alert">
-                  <span className="error-icon">!</span>
-                  <div>
-                    <strong>Something needs your attention</strong>
-                    <p>{error}</p>
-                  </div>
-                </div>
-              )}
+            <motion.div
+              variants={item}
+              className="relative z-10 flex-shrink-0"
+            >
+              <Link href="/" className="inline-flex">
+                <BombayDeskLogo />
+              </Link>
+            </motion.div>
 
-              {/* -------------------------------------------------
-                  STEP 1 — Restaurant
-              -------------------------------------------------- */}
-              {step === 0 && (
-                <div className="step-content">
-                  <StepIntro
-                    number="01"
-                    title="Tell us about your restaurant."
-                    description="Start with the basics. You can update these details later from your restaurant settings."
-                  />
+            <motion.div
+              variants={stagger}
+              className="relative z-10 my-auto max-w-lg py-4"
+            >
+              <motion.span
+                variants={item}
+                className="block text-[10px] font-bold tracking-[0.2em] text-[var(--accent)]"
+              >
+                WELCOME TO BOMBAY DESK
+              </motion.span>
 
-                  <div className="form-section">
-                    <div className="section-heading">
-                      <span className="section-kicker">YOUR RESTAURANT</span>
-                      <span className="required-note">* Required</span>
-                    </div>
-
-                    <div className="field-stack">
-                      <Field label="Restaurant name" required>
-                        <input
-                          value={restaurantName}
-                          onChange={(e) => setRestaurantName(e.target.value)}
-                          placeholder="e.g. Bombay Bistro"
-                          className="input"
-                          autoFocus
-                        />
-                      </Field>
-
-                      <Field label="Restaurant type">
-                        <select
-                          value={restaurantType}
-                          onChange={(e) => setRestaurantType(e.target.value)}
-                          className="input"
-                        >
-                          <option>Restaurant</option>
-                          <option>Cafe</option>
-                          <option>Bar</option>
-                          <option>Cloud Kitchen</option>
-                          <option>Bakery</option>
-                          <option>QSR</option>
-                          <option>Other</option>
-                        </select>
-                      </Field>
-
-                      <div className="field-grid">
-                        <Field label="Phone">
-                          <input
-                            value={restaurantPhone}
-                            onChange={(e) => setRestaurantPhone(e.target.value)}
-                            placeholder="+91 98765 43210"
-                            className="input"
-                          />
-                        </Field>
-
-                        <Field label="Business email">
-                          <input
-                            type="email"
-                            value={restaurantEmail}
-                            onChange={(e) => setRestaurantEmail(e.target.value)}
-                            placeholder="hello@restaurant.com"
-                            className="input"
-                          />
-                        </Field>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* -------------------------------------------------
-                  STEP 2 — Location
-              -------------------------------------------------- */}
-              {step === 1 && (
-                <div className="step-content">
-                  <StepIntro
-                    number="02"
-                    title="Where are you located?"
-                    description="Add your primary restaurant location so your workspace is set up correctly."
-                  />
-
-                  <div className="form-section">
-                    <div className="section-heading">
-                      <span className="section-kicker">PRIMARY LOCATION</span>
-                      <span className="required-note">* Required</span>
-                    </div>
-
-                    <div className="field-stack">
-                      <Field label="Address">
-                        <textarea
-                          value={address}
-                          onChange={(e) => setAddress(e.target.value)}
-                          placeholder="Full restaurant address"
-                          rows={3}
-                          className="input resize-none"
-                          autoFocus
-                        />
-                      </Field>
-
-                      <div className="field-grid">
-                        <Field label="City" required>
-                          <input
-                            value={city}
-                            onChange={(e) => setCity(e.target.value)}
-                            placeholder="Mumbai"
-                            className="input"
-                          />
-                        </Field>
-
-                        <Field label="State">
-                          <input
-                            value={stateName}
-                            onChange={(e) => setStateName(e.target.value)}
-                            placeholder="Maharashtra"
-                            className="input"
-                          />
-                        </Field>
-
-                        <Field label="Pincode">
-                          <input
-                            value={pincode}
-                            onChange={(e) => setPincode(e.target.value)}
-                            placeholder="400001"
-                            className="input"
-                          />
-                        </Field>
-
-                        <Field label="Country">
-                          <input
-                            value={country}
-                            onChange={(e) => setCountry(e.target.value)}
-                            className="input"
-                          />
-                        </Field>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* -------------------------------------------------
-                  STEP 3 — Business
-              -------------------------------------------------- */}
-              {step === 2 && (
-                <div className="step-content">
-                  <StepIntro
-                    number="03"
-                    title="Set your business preferences."
-                    description="Choose the currency, timezone and tax settings your POS will use."
-                  />
-
-                  <div className="form-section">
-                    <div className="section-heading">
-                      <span className="section-kicker">BUSINESS SETTINGS</span>
-                      <span className="section-meta">You can change these later</span>
-                    </div>
-
-                    <div className="field-stack">
-                      <div className="field-grid">
-                        <Field label="Currency">
-                          <select
-                            value={currency}
-                            onChange={(e) => setCurrency(e.target.value)}
-                            className="input"
-                            autoFocus
-                          >
-                            <option value="INR">INR — Indian Rupee</option>
-                            <option value="USD">USD — US Dollar</option>
-                            <option value="GBP">GBP — British Pound</option>
-                            <option value="AED">AED — UAE Dirham</option>
-                          </select>
-                        </Field>
-
-                        <Field label="Timezone">
-                          <select
-                            value={timezone}
-                            onChange={(e) => setTimezone(e.target.value)}
-                            className="input"
-                          >
-                            <option value="Asia/Kolkata">Asia/Kolkata</option>
-                            <option value="Asia/Dubai">Asia/Dubai</option>
-                            <option value="Asia/Singapore">Asia/Singapore</option>
-                            <option value="Europe/London">Europe/London</option>
-                          </select>
-                        </Field>
-                      </div>
-
-                      <div className={`gst-card ${gstEnabled ? "is-enabled" : ""}`}>
-                        <label className="gst-toggle-row">
-                          <span className="custom-checkbox">
-                            <input
-                              type="checkbox"
-                              checked={gstEnabled}
-                              onChange={(e) => setGstEnabled(e.target.checked)}
-                            />
-                            <span className="checkbox-box">✓</span>
-                          </span>
-
-                          <span className="gst-copy">
-                            <strong>GST registered</strong>
-                            <small>Add GST information for your restaurant.</small>
-                          </span>
-
-                          <span className="gst-arrow">→</span>
-                        </label>
-
-                        {gstEnabled && (
-                          <div className="gst-field">
-                            <Field label="GST number">
-                              <input
-                                value={gstNumber}
-                                onChange={(e) => setGstNumber(e.target.value)}
-                                placeholder="22AAAAA0000A1Z5"
-                                className="input"
-                              />
-                            </Field>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* -------------------------------------------------
-                  STEP 4 — Tables
-              -------------------------------------------------- */}
-              {step === 3 && (
-                <div className="step-content">
-                  <StepIntro
-                    number="04"
-                    title="Set up your tables."
-                    description="Create the floor layout you use today. You can add, edit or remove tables anytime."
-                    action={
-                      <button
-                        type="button"
-                        onClick={addTable}
-                        className="secondary-action"
-                      >
-                        <span>+</span> Add table
-                      </button>
-                    }
-                  />
-
-                  <div className="form-section">
-                    <div className="section-heading">
-                      <span className="section-kicker">FLOOR PLAN</span>
-                      <span className="section-meta">
-                        {tables.length} {tables.length === 1 ? "table" : "tables"} configured
-                      </span>
-                    </div>
-
-                    <div className="table-list">
-                      {tables.map((table, index) => (
-                        <div key={index} className="table-row">
-                          <div className="row-number">
-                            {String(index + 1).padStart(2, "0")}
-                          </div>
-
-                          <div className="table-fields">
-                            <Field label="Table name">
-                              <input
-                                value={table.name}
-                                onChange={(e) =>
-                                  updateTable(index, "name", e.target.value)
-                                }
-                                placeholder="Table name"
-                                className="input"
-                                autoFocus={index === 0}
-                              />
-                            </Field>
-
-                            <Field label="Capacity">
-                              <input
-                                type="number"
-                                min={1}
-                                value={table.capacity}
-                                onChange={(e) =>
-                                  updateTable(
-                                    index,
-                                    "capacity",
-                                    Number(e.target.value),
-                                  )
-                                }
-                                className="input"
-                              />
-                            </Field>
-
-                            <Field label="Section">
-                              <input
-                                value={table.section}
-                                onChange={(e) =>
-                                  updateTable(index, "section", e.target.value)
-                                }
-                                placeholder="Main"
-                                className="input"
-                              />
-                            </Field>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => removeTable(index)}
-                            className="icon-remove"
-                            aria-label={`Remove ${table.name}`}
-                            title="Remove table"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-
-                      {tables.length === 0 && (
-                        <div className="empty-state">
-                          <div className="empty-icon">⌑</div>
-                          <strong>No tables added yet.</strong>
-                          <span>Add your first table to build your floor.</span>
-                          <button
-                            type="button"
-                            onClick={addTable}
-                            className="text-action"
-                          >
-                            + Add a table
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* -------------------------------------------------
-                  STEP 5 — Menu
-              -------------------------------------------------- */}
-              {step === 4 && (
-                <div className="step-content">
-                  <StepIntro
-                    number="05"
-                    title="Add your menu."
-                    description="Add the items you want ready for your first orders. You can skip this and build your menu later."
-                    action={
-                      <button
-                        type="button"
-                        onClick={addMenuItem}
-                        className="secondary-action"
-                      >
-                        <span>+</span> Add item
-                      </button>
-                    }
-                  />
-
-                  <div className="form-section">
-                    <div className="section-heading">
-                      <span className="section-kicker">MENU ITEMS</span>
-                      <span className="section-meta">
-                        {menuItems.length} {menuItems.length === 1 ? "item" : "items"} added
-                      </span>
-                    </div>
-
-                    <div className="menu-list">
-                      {menuItems.map((item, index) => (
-                        <div key={index} className="menu-card">
-                          <div className="menu-card-top">
-                            <div className="row-number">
-                              {String(index + 1).padStart(2, "0")}
-                            </div>
-                            <div>
-                              <strong>Menu item {index + 1}</strong>
-                              <span>Pricing & availability</span>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => removeMenuItem(index)}
-                              className="remove-link"
-                            >
-                              Remove
-                            </button>
-                          </div>
-
-                          <div className="menu-fields">
-                            <Field label="Item name">
-                              <input
-                                value={item.name}
-                                onChange={(e) =>
-                                  updateMenuItem(index, "name", e.target.value)
-                                }
-                                placeholder="Butter Chicken"
-                                className="input"
-                                autoFocus={index === 0}
-                              />
-                            </Field>
-
-                            <Field label="Category">
-                              <input
-                                value={item.category}
-                                onChange={(e) =>
-                                  updateMenuItem(index, "category", e.target.value)
-                                }
-                                placeholder="Main Course"
-                                className="input"
-                              />
-                            </Field>
-
-                            <Field label="Price">
-                              <input
-                                type="number"
-                                min={0}
-                                value={item.price}
-                                onChange={(e) =>
-                                  updateMenuItem(
-                                    index,
-                                    "price",
-                                    Number(e.target.value),
-                                  )
-                                }
-                                className="input"
-                              />
-                            </Field>
-
-                            <Field label="Tax %">
-                              <input
-                                type="number"
-                                min={0}
-                                value={item.tax}
-                                onChange={(e) =>
-                                  updateMenuItem(
-                                    index,
-                                    "tax",
-                                    Number(e.target.value),
-                                  )
-                                }
-                                className="input"
-                              />
-                            </Field>
-
-                            <Field label="Type">
-                              <select
-                                value={item.type}
-                                onChange={(e) =>
-                                  updateMenuItem(index, "type", e.target.value)
-                                }
-                                className="input"
-                              >
-                                <option value="veg">Vegetarian</option>
-                                <option value="non-veg">Non-vegetarian</option>
-                                <option value="egg">Egg</option>
-                              </select>
-                            </Field>
-
-                            <Field label="Description">
-                              <input
-                                value={item.description}
-                                onChange={(e) =>
-                                  updateMenuItem(
-                                    index,
-                                    "description",
-                                    e.target.value,
-                                  )
-                                }
-                                placeholder="Short description"
-                                className="input"
-                              />
-                            </Field>
-                          </div>
-
-                          <label className="availability-toggle">
-                            <span className="custom-checkbox">
-                              <input
-                                type="checkbox"
-                                checked={item.available}
-                                onChange={(e) =>
-                                  updateMenuItem(
-                                    index,
-                                    "available",
-                                    e.target.checked,
-                                  )
-                                }
-                              />
-                              <span className="checkbox-box">✓</span>
-                            </span>
-                            <span>
-                              <strong>Available for orders</strong>
-                              <small>Customers can order this item.</small>
-                            </span>
-                          </label>
-                        </div>
-                      ))}
-
-                      {menuItems.length === 0 && (
-                        <div className="empty-state menu-empty">
-                          <div className="empty-icon">✦</div>
-                          <strong>Your menu is empty for now.</strong>
-                          <span>You can add items now or build your menu after setup.</span>
-                          <button
-                            type="button"
-                            onClick={addMenuItem}
-                            className="text-action"
-                          >
-                            + Add your first item
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* -------------------------------------------------
-                  STEP 6 — Complete / review
-              -------------------------------------------------- */}
-              {step === 5 && (
-                <div className="completion-content">
-                  <div className="completion-icon">
-                    <span>✓</span>
-                  </div>
-
-                  <p className="eyebrow">One last look</p>
-
-                  <h1>
-                    Your restaurant is
-                    <br />
-                    <em>ready for Bombay Desk.</em>
-                  </h1>
-
-                  <p className="completion-copy">
-                    Review the details below. When you create the restaurant,
-                    we'll send the complete setup to your existing onboarding
-                    backend and open your POS workspace.
-                  </p>
-
-                  <div className="founder-banner">
-                    <div className="founder-banner-icon">50</div>
-                    <div>
-                      <span>FOUNDING 50 · LIMITED LAUNCH</span>
-                      <strong>First 50 founders get 12 months free.</strong>
-                    </div>
-                    <div className="founder-banner-arrow">→</div>
-                  </div>
-
-                  <div className="summary-grid">
-                    <Summary
-                      label="Restaurant"
-                      value={restaurantName || "Not provided"}
-                    />
-
-                    <Summary
-                      label="Location"
-                      value={city || "Not provided"}
-                    />
-
-                    <Summary
-                      label="Tables"
-                      value={`${tables.length} tables`}
-                    />
-
-                    <Summary
-                      label="Menu"
-                      value={`${menuItems.length} items`}
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => handleComplete()}
-                    className="primary-action primary-action-large"
+              <h1 className="mt-4 font-serif text-[clamp(2.25rem,5.6vh,3.75rem)] font-medium leading-[1.04] tracking-tight text-[var(--ink)]">
+                <span className="block overflow-hidden pb-1">
+                  <motion.span variants={rise} className="block">
+                    Your restaurant,
+                  </motion.span>
+                </span>
+                <span className="block overflow-hidden pb-1">
+                  <motion.em
+                    variants={rise}
+                    className="block font-normal text-[var(--accent)]"
                   >
-                    {loading ? (
+                    without the chaos.
+                  </motion.em>
+                </span>
+              </h1>
+
+              <motion.p
+                variants={item}
+                className={`mt-5 max-w-md text-sm leading-7 text-[var(--muted)] ${VERY_SHORT}`}
+              >
+                Bring your billing, tables, menu, kitchen and daily
+                operations together in one beautifully simple workspace.
+              </motion.p>
+
+              <div className={`mt-7 space-y-3 ${SHORT}`}>
+                {[
+                  "One connected restaurant workspace",
+                  "POS-ready from your first day",
+                  "Designed around everyday service",
+                ].map((text) => (
+                  <motion.div
+                    key={text}
+                    variants={item}
+                    className="flex items-center gap-3 text-xs text-[var(--ink-secondary)]"
+                  >
+                    <span className="grid h-6 w-6 place-items-center rounded-full border border-[var(--border)] bg-[var(--accent-soft)] text-[var(--accent)]">
+                      <Check size={13} />
+                    </span>
+                    {text}
+                  </motion.div>
+                ))}
+              </div>
+            </motion.div>
+
+            {/* FOUNDING 50 OFFER */}
+            <motion.div
+              variants={item}
+              className="relative z-10 w-full flex-shrink-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+                    <Sparkles size={13} />
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--muted)]">
+                    Founding 50
+                  </span>
+                </div>
+
+                <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[9px] font-bold text-[var(--accent)]">
+                  LIMITED LAUNCH
+                </span>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <h3 className="font-serif text-lg font-medium leading-tight text-[var(--ink)]">
+                  Your first 12 months{" "}
+                  <em className="font-normal text-[var(--accent)]">
+                    are on us.
+                  </em>
+                </h3>
+
+                <div className="shrink-0 text-right">
+                  <span className="font-serif text-2xl font-medium text-[var(--ink)]">
+                    <CountUp to={40} />
+                    <span className="text-sm text-[var(--muted)]">/50</span>
+                  </span>
+                  <span className="block text-[9px] font-semibold text-[var(--accent)]">
+                    JOINED
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center gap-3">
+                <div
+                  className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface)]"
+                  role="progressbar"
+                  aria-label="Founding 50 registrations"
+                  aria-valuemin={0}
+                  aria-valuemax={50}
+                  aria-valuenow={40}
+                >
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: "80%" }}
+                    transition={{ duration: 1.2, delay: 0.5, ease }}
+                    className="h-full rounded-full bg-[var(--accent)]"
+                  />
+                </div>
+
+                <span className="shrink-0 text-[10px] font-semibold text-[var(--muted)]">
+                  80%
+                </span>
+              </div>
+
+              <div className="mt-2 flex justify-between text-[9px] text-[var(--muted)]">
+                <span>40 restaurants joined</span>
+                <span>10 spots remaining</span>
+              </div>
+            </motion.div>
+
+            <motion.footer
+              variants={item}
+              className="relative z-10 flex flex-shrink-0 justify-between gap-3 border-t border-[var(--border)] pt-3 text-[9px] text-[var(--muted)]"
+            >
+              <span>© Bombay Desk</span>
+              <span>Every table. Every operation. One Desk.</span>
+            </motion.footer>
+          </motion.aside>
+
+          {/* MAIN PANEL */}
+          <section className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--bg)]">
+            <motion.div
+              variants={stagger}
+              initial="hidden"
+              animate="show"
+              className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col px-4 py-4 sm:px-8 sm:py-6 xl:px-12"
+            >
+              {/* MOBILE BRAND */}
+              <motion.header
+                variants={item}
+                className="mb-3 flex flex-shrink-0 items-center justify-between lg:hidden"
+              >
+                <Link href="/" className="inline-flex">
+                  <BombayDeskLogo />
+                </Link>
+
+                <span className="rounded-full border border-[var(--border)] bg-[var(--accent-soft)] px-3 py-2 text-[9px] font-bold tracking-wider text-[var(--accent)]">
+                  FOUNDING 50
+                </span>
+              </motion.header>
+
+              {/* PAGE HEADING */}
+              <motion.div
+                variants={item}
+                className="flex flex-shrink-0 items-center justify-between gap-4"
+              >
+                <div className="min-w-0">
+                  <span className="text-[9px] font-bold tracking-[0.2em] text-[var(--accent)]">
+                    LET&apos;S GET YOU STARTED
+                  </span>
+
+                  <h2 className="mt-1 font-serif text-2xl font-medium tracking-tight sm:text-3xl">
+                    Set up your restaurant.
+                  </h2>
+
+                  <p
+                    className={`mt-1.5 hidden text-xs text-[var(--muted)] sm:block ${VERY_SHORT}`}
+                  >
+                    A few details now. A smoother service ahead.
+                  </p>
+                </div>
+
+                <div className="flex flex-shrink-0 items-baseline gap-1 text-sm font-semibold text-[var(--muted)]">
+                  <span className="relative inline-block h-9 w-[1.2em] overflow-hidden font-serif text-3xl leading-9 text-[var(--accent)]">
+                    <AnimatePresence
+                      initial={false}
+                      custom={direction}
+                    >
+                      <motion.span
+                        key={step}
+                        custom={direction}
+                        variants={counterVariants}
+                        initial="enter"
+                        animate="center"
+                        exit="exit"
+                        className="absolute inset-0 block"
+                      >
+                        {String(step + 1).padStart(2, "0")}
+                      </motion.span>
+                    </AnimatePresence>
+                  </span>
+                  <span>/</span>
+                  {String(STEPS.length).padStart(2, "0")}
+                </div>
+              </motion.div>
+
+              {/* PROGRESS */}
+              <motion.div
+                variants={item}
+                className="my-3 flex-shrink-0 sm:my-4"
+              >
+                <div className="h-[3px] overflow-hidden rounded-full bg-[var(--border)]">
+                  <motion.div
+                    className="h-full rounded-full bg-[var(--accent)]"
+                    initial={false}
+                    animate={{ width: `${progress}%` }}
+                    transition={{ duration: 0.5, ease }}
+                  />
+                </div>
+
+                <motion.div
+                  variants={stagger}
+                  className="mt-3 grid grid-cols-6 gap-1 sm:gap-2"
+                >
+                  {STEPS.map((entry, index) => {
+                    const Icon = entry.icon;
+                    const active = index === step;
+                    const complete = index < step;
+
+                    return (
+                      <motion.button
+                        key={entry.label}
+                        variants={item}
+                        type="button"
+                        disabled={index > step || loading}
+                        onClick={() => goToStep(index)}
+                        aria-label={`Step ${index + 1}: ${entry.label}`}
+                        aria-current={active ? "step" : undefined}
+                        className={`flex min-w-0 flex-col items-center gap-2 text-center text-[9px] font-semibold transition-colors sm:flex-row sm:text-[10px] ${active
+                          ? "text-[var(--ink)]"
+                          : complete
+                            ? "text-[var(--ink-secondary)]"
+                            : "text-[var(--muted)]"
+                          }`}
+                      >
+                        <span className="relative flex-shrink-0">
+                          {active && !reduceMotion && (
+                            <motion.span
+                              aria-hidden
+                              className="absolute inset-0 rounded-full bg-[var(--accent)]"
+                              initial={{ opacity: 0.35, scale: 1 }}
+                              animate={{ opacity: 0, scale: 1.7 }}
+                              transition={{
+                                duration: 1.8,
+                                repeat: Infinity,
+                                ease: "easeOut",
+                              }}
+                            />
+                          )}
+
+                          <motion.span
+                            animate={{ scale: active ? 1.08 : 1 }}
+                            transition={{ duration: 0.3, ease }}
+                            className={`relative grid h-7 w-7 place-items-center rounded-full border transition-colors ${active
+                              ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
+                              : complete
+                                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                                : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]"
+                              }`}
+                          >
+                            <AnimatePresence mode="wait" initial={false}>
+                              <motion.span
+                                key={complete ? "done" : "icon"}
+                                initial={{ opacity: 0, scale: 0.4 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.4 }}
+                                transition={{ duration: 0.15 }}
+                                className="grid place-items-center"
+                              >
+                                {complete ? (
+                                  <Check size={13} />
+                                ) : (
+                                  <Icon size={13} />
+                                )}
+                              </motion.span>
+                            </AnimatePresence>
+                          </motion.span>
+                        </span>
+
+                        <span className="hidden truncate sm:block">
+                          {entry.label}
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </motion.div>
+              </motion.div>
+
+              {/* FORM CARD: takes all remaining height; only its inner body scrolls */}
+              <motion.div
+                variants={item}
+                className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface)] shadow-xl"
+              >
+                {/* error banner grows open and shakes once, so nothing jumps */}
+                <AnimatePresence initial={false}>
+                  {error && (
+                    <motion.div
+                      key="error"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.25, ease }}
+                      className="flex-shrink-0 overflow-hidden px-4 sm:px-6"
+                    >
+                      <motion.div
+                        key={error}
+                        role="alert"
+                        animate={{ x: [0, -6, 6, -4, 4, 0] }}
+                        transition={{ duration: 0.4, delay: 0.1 }}
+                        className="mt-4 flex items-center gap-3 rounded-[var(--radius-lg)] border border-[var(--err)]/30 bg-[var(--status-offline-bg)] px-4 py-2.5 text-xs text-[var(--err)]"
+                      >
+                        <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--err)]/10 font-bold">
+                          !
+                        </span>
+                        {error}
+                      </motion.div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <AnimatePresence mode="wait" custom={direction}>
+                  <motion.div
+                    key={step}
+                    custom={direction}
+                    variants={stepVariants}
+                    initial="hidden"
+                    animate="show"
+                    exit="exit"
+                    className="flex min-h-0 flex-1 flex-col overflow-hidden p-4 sm:p-6"
+                  >
+                    {/* STEP 1: RESTAURANT */}
+                    {step === 0 && (
                       <>
-                        <span className="spinner" />
-                        Creating your restaurant...
-                      </>
-                    ) : (
-                      <>
-                        Create restaurant & open POS
-                        <span>→</span>
+                        <StepIntro
+                          number="01"
+                          title="Tell us about your restaurant."
+                          description="Let's start with the essentials. You can always update these details later."
+                        />
+
+                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-4 pr-1">
+                          <Field label="Restaurant name" required>
+                            <input
+                              autoFocus
+                              value={restaurantName}
+                              onChange={(e) => setRestaurantName(e.target.value)}
+                              placeholder="e.g. Bombay Bistro"
+                              className="app-control"
+                            />
+                          </Field>
+
+                          <Field label="Restaurant type">
+                            <SelectBox
+                              value={restaurantType}
+                              onChange={(e) => setRestaurantType(e.target.value)}
+
+                            >
+                              <option>Restaurant</option>
+                              <option>Cafe</option>
+                              <option>Bar</option>
+                              <option>Cloud Kitchen</option>
+                              <option>Bakery</option>
+                              <option>QSR</option>
+                              <option>Other</option>
+                            </SelectBox>
+                          </Field>
+
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <Field label="Contact phone">
+                              <input
+                                value={restaurantPhone}
+                                onChange={(e) =>
+                                  setRestaurantPhone(e.target.value)
+                                }
+                                placeholder="+91 98765 43210"
+                                className="app-control"
+                              />
+                            </Field>
+
+                            <Field label="Business email">
+                              <input
+                                type="email"
+                                value={restaurantEmail}
+                                onChange={(e) =>
+                                  setRestaurantEmail(e.target.value)
+                                }
+                                placeholder="hello@restaurant.com"
+                                className="app-control"
+                              />
+                            </Field>
+                          </div>
+                        </div>
                       </>
                     )}
-                  </button>
 
-                  <p className="secure-note">
-                    Your restaurant details will be submitted securely to Bombay Desk.
-                  </p>
-                </div>
-              )}
-            </div>
+                    {/* STEP 2: LOCATION */}
+                    {step === 1 && (
+                      <>
+                        <StepIntro
+                          number="02"
+                          title="Where are you located?"
+                          description="Add your primary restaurant address to configure your workspace."
+                        />
 
-            {/* Footer navigation */}
-            <footer className="form-navigation">
-              <button
-                type="button"
-                onClick={previousStep}
-                disabled={step === 0 || loading}
-                className="back-action"
+                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-4 pr-1">
+                          <Field label="Street address">
+                            <textarea
+                              value={address}
+                              onChange={(e) => setAddress(e.target.value)}
+                              placeholder="Full restaurant address"
+                              rows={2}
+                              className="app-control app-textarea"
+                            />
+                          </Field>
+
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <Field label="City" required>
+                              <input
+                                autoFocus
+                                value={city}
+                                onChange={(e) => setCity(e.target.value)}
+                                placeholder="Mumbai"
+                                className="app-control"
+                              />
+                            </Field>
+
+                            <Field label="State">
+                              <input
+                                value={stateName}
+                                onChange={(e) => setStateName(e.target.value)}
+                                placeholder="Maharashtra"
+                                className="app-control"
+                              />
+                            </Field>
+
+                            <Field label="Pincode">
+                              <input
+                                value={pincode}
+                                onChange={(e) => setPincode(e.target.value)}
+                                placeholder="400001"
+                                className="app-control"
+                              />
+                            </Field>
+
+                            <Field label="Country">
+                              <input
+                                value={country}
+                                onChange={(e) => setCountry(e.target.value)}
+                                className="app-control"
+                              />
+                            </Field>
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {/* STEP 3: BUSINESS */}
+                    {step === 2 && (
+                      <>
+                        <StepIntro
+                          number="03"
+                          title="Configure your business."
+                          description="Choose the settings your billing and POS workspace will use."
+                        />
+
+                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-4 pr-1">
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <Field label="Currency">
+                              <SelectBox
+                                value={currency}
+                                onChange={(e) => setCurrency(e.target.value)}
+
+                              >
+                                <option value="INR">INR — Indian Rupee</option>
+                                <option value="USD">USD — US Dollar</option>
+                                <option value="GBP">GBP — British Pound</option>
+                                <option value="AED">AED — UAE Dirham</option>
+                              </SelectBox>
+                            </Field>
+
+                            <Field label="Timezone">
+                              <SelectBox
+                                value={timezone}
+                                onChange={(e) => setTimezone(e.target.value)}
+
+                              >
+                                <option value="Asia/Kolkata">Asia/Kolkata</option>
+                                <option value="Asia/Dubai">Asia/Dubai</option>
+                                <option value="Asia/Singapore">
+                                  Asia/Singapore
+                                </option>
+                                <option value="Europe/London">
+                                  Europe/London
+                                </option>
+                              </SelectBox>
+                            </Field>
+                          </div>
+
+                          <motion.div
+                            variants={item}
+                            className="overflow-hidden rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface-raised)]"
+                          >
+                            <label className="flex cursor-pointer items-center gap-3 p-4">
+                              <input
+                                type="checkbox"
+                                checked={gstEnabled}
+                                onChange={(e) => setGstEnabled(e.target.checked)}
+                                className="h-4 w-4 accent-[var(--accent)]"
+                              />
+
+                              <span className="min-w-0 flex-1">
+                                <strong className="block text-sm font-semibold">
+                                  GST registered
+                                </strong>
+                                <span className="mt-1 block text-xs text-[var(--muted)]">
+                                  Enable GST information for your restaurant.
+                                </span>
+                              </span>
+                            </label>
+
+                            <AnimatePresence initial={false}>
+                              {gstEnabled && (
+                                <motion.div
+                                  initial={{ opacity: 0, height: 0 }}
+                                  animate={{ opacity: 1, height: "auto" }}
+                                  exit={{ opacity: 0, height: 0 }}
+                                  transition={{ duration: 0.25, ease }}
+                                  className="overflow-hidden px-4"
+                                >
+                                  <div className="pb-4">
+                                    <Field animated={false} label="GST number">
+                                      <input
+                                        value={gstNumber}
+                                        onChange={(e) =>
+                                          setGstNumber(e.target.value)
+                                        }
+                                        placeholder="22AAAAA0000A1Z5"
+                                        className="app-control"
+                                      />
+                                    </Field>
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </motion.div>
+                        </div>
+                      </>
+                    )}
+
+                    {/* STEP 4: TABLES */}
+                    {step === 3 && (
+                      <>
+                        <StepIntro
+                          number="04"
+                          title="Set up your tables."
+                          description="Create your starting floor layout. You can edit it whenever you need."
+                          action={
+                            <button
+                              type="button"
+                              onClick={addTable}
+                              className="app-button app-button-sm app-button-secondary"
+                            >
+                              <Plus size={15} />
+                              Add table
+                            </button>
+                          }
+                        />
+
+                        <ListHeading
+                          left="YOUR FLOOR PLAN"
+                          right={`${tables.length} TABLES`}
+                        />
+
+                        <div
+                          ref={listRef}
+                          className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-1 pr-1"
+                        >
+                          <AnimatePresence initial={false} mode="popLayout">
+                            {tables.map((table, index) => (
+                              <motion.div
+                                key={table.id}
+                                layout="position"
+                                initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, x: -24, scale: 0.96 }}
+                                transition={{ duration: 0.25, ease }}
+                                className="grid flex-shrink-0 grid-cols-[24px_minmax(0,1fr)_32px] items-center gap-3 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface-raised)] p-3"
+                              >
+                                <span className="font-mono text-xs font-bold text-[var(--accent)]">
+                                  {String(index + 1).padStart(2, "0")}
+                                </span>
+
+                                <div className="grid min-w-0 grid-cols-2 gap-3 2xl:grid-cols-4">
+                                  <Field
+                                    animated={false}
+                                    label="Table number"
+                                    className="col-span-1"
+                                  >
+                                    <input
+                                      value={table.table_number}
+                                      onChange={(e) =>
+                                        updateTable(
+                                          table.id,
+                                          "table_number",
+                                          e.target.value,
+                                        )
+                                      }
+                                      className="app-control"
+                                    />
+                                  </Field>
+
+                                  <Field animated={false} label="Seats">
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      step={1}
+                                      value={table.capacity}
+                                      onChange={(e) =>
+                                        updateTable(
+                                          table.id,
+                                          "capacity",
+                                          Number(e.target.value),
+                                        )
+                                      }
+                                      className="app-control [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                    />
+                                  </Field>
+
+                                  <Field animated={false} label="Section">
+                                    <SelectBox
+                                      value={table.section}
+                                      onChange={(e) =>
+                                        updateTable(
+                                          table.id,
+                                          "section",
+                                          e.target.value,
+                                        )
+                                      }
+
+                                    >
+                                      {TABLE_SECTIONS.map((section) => (
+                                        <option key={section} value={section}>
+                                          {section}
+                                        </option>
+                                      ))}
+                                    </SelectBox>
+                                  </Field>
+
+                                  <Field animated={false} label="Shape">
+                                    <SelectBox
+                                      value={table.shape}
+                                      onChange={(e) =>
+                                        updateTable(
+                                          table.id,
+                                          "shape",
+                                          e.target.value,
+                                        )
+                                      }
+
+                                    >
+                                      {TABLE_SHAPES.map((shape) => (
+                                        <option key={shape} value={shape}>
+                                          {shape.charAt(0).toUpperCase() +
+                                            shape.slice(1)}
+                                        </option>
+                                      ))}
+                                    </SelectBox>
+                                  </Field>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => removeTable(table.id)}
+                                  aria-label={`Remove ${table.table_number}`}
+                                  className="app-icon-button text-[var(--muted)] hover:!text-[var(--err)]"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </motion.div>
+                            ))}
+                          </AnimatePresence>
+
+                          {tables.length === 0 && (
+                            <EmptyState
+                              title="No tables added yet."
+                              description="Add your first table to build your floor."
+                              action="Add a table"
+                              onClick={addTable}
+                            />
+                          )}
+                        </div>
+                      </>
+                    )}
+
+                    {/* STEP 5: MENU */}
+                    {step === 4 && (
+                      <>
+                        <StepIntro
+                          number="05"
+                          title="Add your menu."
+                          description="Set your categories, then add a few items. You can skip this and build your menu later."
+                          action={
+                            <button
+                              type="button"
+                              onClick={addMenuItem}
+                              className="app-button app-button-sm app-button-secondary"
+                            >
+                              <Plus size={15} />
+                              Add item
+                            </button>
+                          }
+                        />
+
+                        <ListHeading
+                          left="MENU ITEMS"
+                          right={`${menuItems.length} ITEMS ADDED`}
+                        />
+
+                        <div
+                          ref={listRef}
+                          className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-1 pr-1"
+                        >
+                          {/* CATEGORIES (menu_categories) */}
+                          <div className="flex-shrink-0 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="mr-1 text-[9px] font-bold tracking-widest text-[var(--muted)]">
+                                CATEGORIES
+                              </span>
+
+                              <AnimatePresence initial={false}>
+                                {categories.map((category) => (
+                                  <motion.span
+                                    key={category.id}
+                                    layout="position"
+                                    initial={{ opacity: 0, scale: 0.9 }}
+                                    animate={{ opacity: 1, scale: 1 }}
+                                    exit={{ opacity: 0, scale: 0.9 }}
+                                    transition={{ duration: 0.18, ease }}
+                                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 pl-2.5 pr-1.5 text-xs text-[var(--ink-secondary)]"
+                                  >
+                                    {category.name}
+                                    <button
+                                      type="button"
+                                      onClick={() => removeCategory(category.id)}
+                                      aria-label={`Remove category ${category.name}`}
+                                      className="grid h-4 w-4 place-items-center rounded text-[var(--muted)] hover:text-[var(--err)]"
+                                    >
+                                      <X size={11} />
+                                    </button>
+                                  </motion.span>
+                                ))}
+                              </AnimatePresence>
+                            </div>
+
+                            <div className="mt-2 flex gap-2">
+                              <input
+                                value={newCategory}
+                                onChange={(e) => setNewCategory(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    addCategory();
+                                  }
+                                }}
+                                placeholder="New category, e.g. Breads"
+                                className="app-control"
+                              />
+                              <button
+                                type="button"
+                                onClick={addCategory}
+                                className="app-button app-button-sm app-button-secondary flex-shrink-0"
+                              >
+                                <Plus size={15} />
+                                Add
+                              </button>
+                            </div>
+                          </div>
+
+                          <AnimatePresence initial={false} mode="popLayout">
+                            {menuItems.map((entry, index) => (
+                              <motion.div
+                                key={entry.id}
+                                layout="position"
+                                initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, x: -24, scale: 0.96 }}
+                                transition={{ duration: 0.25, ease }}
+                                className="flex-shrink-0 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface-raised)] p-4"
+                              >
+                                <div className="mb-3 flex items-center gap-3">
+                                  <span className="font-mono text-xs font-bold text-[var(--accent)]">
+                                    {String(index + 1).padStart(2, "0")}
+                                  </span>
+
+                                  <div className="min-w-0 flex-1">
+                                    <strong className="block text-xs font-semibold">
+                                      Menu item {index + 1}
+                                    </strong>
+                                    <span className="text-[10px] text-[var(--muted)]">
+                                      Item details and pricing
+                                    </span>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => removeMenuItem(entry.id)}
+                                    className="text-xs font-semibold text-[var(--muted)] hover:text-[var(--err)]"
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                                  <Field
+                                    animated={false}
+                                    label="Item name"
+                                    className="col-span-2 sm:col-span-1"
+                                  >
+                                    <input
+                                      value={entry.name}
+                                      onChange={(e) =>
+                                        updateMenuItem(
+                                          entry.id,
+                                          "name",
+                                          e.target.value,
+                                        )
+                                      }
+                                      placeholder="Butter Chicken"
+                                      className="app-control"
+                                    />
+                                  </Field>
+
+                                  <Field
+                                    animated={false}
+                                    label="Category"
+                                    className="col-span-2 sm:col-span-1"
+                                  >
+                                    <SelectBox
+                                      value={entry.category}
+                                      onChange={(e) =>
+                                        updateMenuItem(
+                                          entry.id,
+                                          "category",
+                                          e.target.value,
+                                        )
+                                      }
+
+                                    >
+                                      {categories.length === 0 && (
+                                        <option value="">
+                                          Add a category first
+                                        </option>
+                                      )}
+                                      {categories.length > 0 &&
+                                        entry.category === "" && (
+                                          <option value="">
+                                            Select a category
+                                          </option>
+                                        )}
+                                      {categories.map((category) => (
+                                        <option
+                                          key={category.id}
+                                          value={category.name}
+                                        >
+                                          {category.name}
+                                        </option>
+                                      ))}
+                                    </SelectBox>
+                                  </Field>
+
+                                  <Field animated={false} label="Price">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={entry.price}
+                                      onChange={(e) =>
+                                        updateMenuItem(
+                                          entry.id,
+                                          "price",
+                                          Number(e.target.value),
+                                        )
+                                      }
+                                      className="app-control [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                    />
+                                  </Field>
+
+                                  <Field animated={false} label="Tax %">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={entry.tax}
+                                      onChange={(e) =>
+                                        updateMenuItem(
+                                          entry.id,
+                                          "tax",
+                                          Number(e.target.value),
+                                        )
+                                      }
+                                      className="app-control [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                    />
+                                  </Field>
+
+                                  <Field animated={false} label="Food type">
+                                    <SelectBox
+                                      value={entry.type}
+                                      onChange={(e) =>
+                                        updateMenuItem(
+                                          entry.id,
+                                          "type",
+                                          e.target.value,
+                                        )
+                                      }
+
+                                    >
+                                      <option value="veg">Vegetarian</option>
+                                      <option value="non_veg">
+                                        Non-vegetarian
+                                      </option>
+                                      <option value="egg">Egg</option>
+                                    </SelectBox>
+                                  </Field>
+
+                                  <Field animated={false} label="Description">
+                                    <input
+                                      value={entry.description}
+                                      onChange={(e) =>
+                                        updateMenuItem(
+                                          entry.id,
+                                          "description",
+                                          e.target.value,
+                                        )
+                                      }
+                                      placeholder="Short description"
+                                      className="app-control"
+                                    />
+                                  </Field>
+                                </div>
+
+                                <label className="mt-3 flex cursor-pointer items-center gap-2 border-t border-[var(--border)] pt-3 text-xs text-[var(--ink-secondary)]">
+                                  <input
+                                    type="checkbox"
+                                    checked={entry.available}
+                                    onChange={(e) =>
+                                      updateMenuItem(
+                                        entry.id,
+                                        "available",
+                                        e.target.checked,
+                                      )
+                                    }
+                                    className="h-4 w-4 accent-[var(--accent)]"
+                                  />
+                                  Available for orders
+                                </label>
+                              </motion.div>
+                            ))}
+                          </AnimatePresence>
+
+                          {menuItems.length === 0 && (
+                            <EmptyState
+                              title="No menu items yet."
+                              description="Add items now or create your menu later."
+                              action="Add your first item"
+                              onClick={addMenuItem}
+                            />
+                          )}
+                        </div>
+                      </>
+                    )}
+
+                    {/* STEP 6: COMPLETE
+                        Outer box scrolls; the inner box uses m-auto so it is
+                        centred when it fits and never clipped when it doesn't. */}
+                    {step === 5 && (
+                      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                        <div className="m-auto flex w-full flex-col items-center py-2 text-center">
+                          <motion.div
+                            variants={item}
+                            className="relative mb-4 grid h-12 w-12 flex-shrink-0 place-items-center"
+                          >
+                            {!reduceMotion && (
+                              <motion.span
+                                aria-hidden
+                                className="absolute inset-0 rounded-full bg-[var(--accent)]"
+                                initial={{ opacity: 0.3, scale: 1 }}
+                                animate={{ opacity: 0, scale: 1.9 }}
+                                transition={{
+                                  duration: 2,
+                                  repeat: Infinity,
+                                  ease: "easeOut",
+                                }}
+                              />
+                            )}
+                            <motion.span
+                              initial={{ scale: 0.6, rotate: -20 }}
+                              animate={{ scale: 1, rotate: 0 }}
+                              transition={{
+                                type: "spring",
+                                stiffness: 220,
+                                damping: 14,
+                                delay: 0.1,
+                              }}
+                              className="relative grid h-12 w-12 place-items-center rounded-full border border-[var(--accent)]/30 bg-[var(--accent-soft)] text-[var(--accent)]"
+                            >
+                              <CheckCircle2 size={26} />
+                            </motion.span>
+                          </motion.div>
+
+                          <motion.span
+                            variants={item}
+                            className="text-[9px] font-bold tracking-[0.2em] text-[var(--accent)]"
+                          >
+                            ONE LAST LOOK
+                          </motion.span>
+
+                          <motion.h3
+                            variants={item}
+                            className="mt-2 font-serif text-2xl font-medium leading-tight tracking-tight sm:text-3xl"
+                          >
+                            Your restaurant is
+                            <br />
+                            <em className="font-normal text-[var(--accent)]">
+                              ready for Bombay Desk.
+                            </em>
+                          </motion.h3>
+
+                          <motion.p
+                            variants={item}
+                            className="mt-2 max-w-md text-xs leading-6 text-[var(--muted)]"
+                          >
+                            Review your details before creating your
+                            restaurant workspace.
+                          </motion.p>
+
+                          <motion.div
+                            variants={item}
+                            className="mt-4 flex w-full flex-shrink-0 items-center gap-3 rounded-[var(--radius-xl)] border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-3 text-left"
+                          >
+                            <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-lg bg-[var(--accent)]/10 text-[var(--accent)]">
+                              <Sparkles size={17} />
+                            </span>
+
+                            <div className="min-w-0">
+                              <span className="block text-[8px] font-bold tracking-widest text-[var(--accent)]">
+                                FOUNDING 50 · LIMITED LAUNCH
+                              </span>
+                              <strong className="mt-1 block text-xs">
+                                First 50 founders get 12 months free.
+                              </strong>
+                            </div>
+                          </motion.div>
+
+                          <div className="mt-3 grid w-full flex-shrink-0 grid-cols-2 gap-2 text-left">
+                            <Summary
+                              label="Restaurant"
+                              value={restaurantName || "Not provided"}
+                            />
+                            <Summary
+                              label="Location"
+                              value={city || "Not provided"}
+                            />
+                            <Summary
+                              label="Tables"
+                              value={`${tables.length} tables`}
+                            />
+                            <Summary
+                              label="Menu"
+                              value={`${menuItems.length} items`}
+                            />
+                          </div>
+
+                          <motion.button
+                            variants={item}
+                            type="button"
+                            disabled={loading}
+                            onClick={() => handleComplete()}
+                            whileTap={{ scale: 0.98 }}
+                            className="app-button app-button-primary group mt-4 min-h-11 w-full flex-shrink-0"
+                          >
+                            {loading ? (
+                              <>
+                                <LoaderCircle
+                                  size={17}
+                                  className="animate-spin"
+                                />
+                                Creating your restaurant...
+                              </>
+                            ) : (
+                              <>
+                                Create restaurant
+                                <ArrowRight
+                                  size={17}
+                                  className="transition-transform duration-200 group-hover:translate-x-1"
+                                />
+                              </>
+                            )}
+                          </motion.button>
+
+                          <motion.div
+                            variants={item}
+                            className="mt-3 flex flex-shrink-0 items-center justify-center gap-2 text-[9px] text-[var(--muted)]"
+                          >
+                            <ShieldCheck size={14} />
+                            Your restaurant details will be submitted securely.
+                          </motion.div>
+                        </div>
+                      </div>
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+              </motion.div>
+
+              {/* NAVIGATION */}
+              <motion.footer
+                variants={item}
+                className="mt-3 flex flex-shrink-0 items-center justify-between gap-3"
               >
-                <span>←</span>
-                Back
-              </button>
-
-              {step < 5 ? (
                 <button
                   type="button"
-                  onClick={nextStep}
-                  disabled={loading}
-                  className="primary-action"
+                  onClick={previousStep}
+                  disabled={step === 0 || loading}
+                  className="app-button app-button-secondary app-button-sm group"
                 >
-                  {step === 4 ? "Review setup" : "Continue"}
-                  <span>→</span>
+                  <ArrowLeft
+                    size={15}
+                    className="transition-transform duration-200 group-hover:-translate-x-0.5"
+                  />
+                  Back
                 </button>
-              ) : (
-                <div className="nav-complete">
-                  <span>Setup complete</span>
+
+                <div className="flex items-center gap-3">
+                  <span className="hidden items-center gap-2 text-[9px] text-[var(--muted)] sm:flex">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+                    Setup details stay here as you continue
+                  </span>
+
+                  <AnimatePresence initial={false}>
+                    {step < STEPS.length - 1 && (
+                      <motion.button
+                        key="continue"
+                        type="button"
+                        onClick={nextStep}
+                        disabled={loading}
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.95 }}
+                        transition={{ duration: 0.2, ease }}
+                        whileTap={{ scale: 0.97 }}
+                        className="app-button app-button-primary app-button-sm group"
+                      >
+                        <AnimatePresence mode="wait" initial={false}>
+                          <motion.span
+                            key={continueLabel}
+                            initial={{ opacity: 0, y: 4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -4 }}
+                            transition={{ duration: 0.12 }}
+                          >
+                            {continueLabel}
+                          </motion.span>
+                        </AnimatePresence>
+                        <ArrowRight
+                          size={15}
+                          className="transition-transform duration-200 group-hover:translate-x-0.5"
+                        />
+                      </motion.button>
+                    )}
+                  </AnimatePresence>
                 </div>
-              )}
-            </footer>
-          </div>
-        </section>
-      </div>
-
-      <style jsx global>{`
-        :root {
-          --bd-green: #064638;
-          --bd-green-deep: #04382d;
-          --bd-green-soft: #dcecc0;
-          --bd-lime: #d8ef8d;
-          --bd-cream: #f6f5ef;
-          --bd-paper: #fffefa;
-          --bd-ink: #123f35;
-          --bd-muted: #74837d;
-          --bd-line: #e2e7df;
-          --bd-danger: #a74337;
-        }
-
-        * {
-          box-sizing: border-box;
-        }
-
-        .onboarding-shell {
-          min-height: 100vh;
-          background:
-            radial-gradient(circle at 85% 10%, rgba(216, 239, 141, 0.24), transparent 24rem),
-            var(--bd-cream);
-          color: var(--bd-ink);
-          font-family:
-            Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-            "Segoe UI", sans-serif;
-        }
-
-        .onboarding-grid {
-          min-height: 100vh;
-          display: grid;
-          grid-template-columns: minmax(320px, 34%) 1fr;
-        }
-
-        .brand-panel {
-          position: relative;
-          overflow: hidden;
-          background:
-            radial-gradient(circle at 12% 15%, rgba(216, 239, 141, 0.11), transparent 18rem),
-            linear-gradient(155deg, #064b3b 0%, #043d31 54%, #06382d 100%);
-          color: #f8faf3;
-        }
-
-        .brand-panel::before {
-          content: "";
-          position: absolute;
-          width: 30rem;
-          height: 30rem;
-          right: -17rem;
-          bottom: -13rem;
-          border-radius: 50%;
-          border: 1px solid rgba(216, 239, 141, 0.16);
-          box-shadow:
-            0 0 0 5rem rgba(216, 239, 141, 0.035),
-            0 0 0 10rem rgba(216, 239, 141, 0.025);
-        }
-
-        .brand-panel::after {
-          content: "";
-          position: absolute;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          height: 35%;
-          opacity: 0.22;
-          background-image:
-            linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px);
-          background-size: 34px 34px;
-          mask-image: linear-gradient(to top, black, transparent);
-          pointer-events: none;
-        }
-
-        .brand-panel-inner {
-          position: relative;
-          z-index: 1;
-          min-height: 100vh;
-          display: flex;
-          flex-direction: column;
-          padding: 42px clamp(30px, 4vw, 64px);
-        }
-
-        .brand-lockup {
-          display: flex;
-          align-items: center;
-          gap: 13px;
-        }
-
-        .brand-mark {
-          width: 42px;
-          height: 42px;
-          flex: 0 0 42px;
-          display: grid;
-          place-items: center;
-          border-radius: 50%;
-          background: var(--bd-lime);
-          color: var(--bd-green);
-          font-size: 18px;
-          box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
-        }
-
-        .brand-name {
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: 19px;
-          font-weight: 700;
-          letter-spacing: 0.025em;
-          line-height: 1;
-        }
-
-        .brand-name-dark {
-          color: var(--bd-green);
-        }
-
-        .brand-subtitle {
-          margin-top: 5px;
-          color: rgba(240, 247, 236, 0.54);
-          font-size: 8px;
-          letter-spacing: 0.18em;
-          font-weight: 700;
-        }
-
-        .brand-top {
-          display: flex;
-          flex-direction: column;
-          gap: 38px;
-        }
-
-        .founder-badge {
-          width: fit-content;
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          border: 1px solid rgba(216, 239, 141, 0.28);
-          background: rgba(216, 239, 141, 0.08);
-          color: #d7eaa9;
-          border-radius: 999px;
-          padding: 9px 12px;
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: 0.15em;
-        }
-
-        .founder-dot {
-          width: 7px;
-          height: 7px;
-          border-radius: 50%;
-          background: var(--bd-lime);
-          box-shadow: 0 0 0 4px rgba(216, 239, 141, 0.08);
-        }
-
-        .brand-copy {
-          margin-top: auto;
-          padding: 64px 0 28px;
-          max-width: 430px;
-        }
-
-        .eyebrow {
-          margin: 0;
-          color: #668173;
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: 10px;
-          font-weight: 700;
-          letter-spacing: 0.24em;
-          text-transform: uppercase;
-        }
-
-        .eyebrow-light {
-          color: #bdd09a;
-        }
-
-        .brand-copy h2 {
-          margin: 14px 0 20px;
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: clamp(42px, 4vw, 64px);
-          line-height: 0.96;
-          letter-spacing: -0.045em;
-          font-weight: 500;
-        }
-
-        .brand-copy h2 em {
-          color: var(--bd-lime);
-          font-weight: 400;
-        }
-
-        .brand-copy > p:last-child {
-          max-width: 390px;
-          margin: 0;
-          color: rgba(239, 247, 239, 0.68);
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: 16px;
-          line-height: 1.7;
-        }
-
-        .founder-offer {
-          border: 1px solid rgba(255, 255, 255, 0.13);
-          border-radius: 22px;
-          background: rgba(255, 255, 255, 0.065);
-          padding: 21px;
-          backdrop-filter: blur(12px);
-        }
-
-        .offer-label {
-          display: flex;
-          align-items: center;
-          gap: 9px;
-          color: #c5d9a1;
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: 0.17em;
-        }
-
-        .offer-pill {
-          display: grid;
-          place-items: center;
-          width: 25px;
-          height: 25px;
-          border-radius: 999px;
-          background: var(--bd-lime);
-          color: var(--bd-green);
-          letter-spacing: 0;
-          font-size: 10px;
-        }
-
-        .founder-offer h3 {
-          margin: 17px 0 8px;
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: 25px;
-          line-height: 1.12;
-          font-weight: 500;
-        }
-
-        .founder-offer p {
-          margin: 0;
-          color: rgba(239, 247, 239, 0.55);
-          font-size: 12px;
-          line-height: 1.6;
-        }
-
-        .offer-rule {
-          height: 1px;
-          margin: 19px 0 13px;
-          background: rgba(255, 255, 255, 0.12);
-        }
-
-        .offer-foot {
-          display: flex;
-          justify-content: space-between;
-          gap: 12px;
-          color: rgba(239, 247, 239, 0.48);
-          font-size: 8px;
-          font-weight: 800;
-          letter-spacing: 0.13em;
-        }
-
-        .offer-foot strong {
-          color: #d7eaa9;
-        }
-
-        .brand-points {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 13px 20px;
-          margin-top: 18px;
-          color: rgba(239, 247, 239, 0.52);
-          font-size: 9px;
-        }
-
-        .brand-points b {
-          color: var(--bd-lime);
-          margin-right: 4px;
-        }
-
-        .brand-footer {
-          display: flex;
-          justify-content: space-between;
-          gap: 12px;
-          margin-top: 28px;
-          padding-top: 17px;
-          border-top: 1px solid rgba(255, 255, 255, 0.09);
-          color: rgba(239, 247, 239, 0.35);
-          font-size: 9px;
-        }
-
-        .form-panel {
-          min-width: 0;
-          background: rgba(255, 254, 250, 0.82);
-        }
-
-        .form-panel-inner {
-          width: min(100%, 900px);
-          min-height: 100vh;
-          margin: 0 auto;
-          padding: 42px clamp(28px, 5vw, 82px) 32px;
-          display: flex;
-          flex-direction: column;
-        }
-
-        .mobile-brand {
-          display: none;
-        }
-
-        .form-topbar {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 24px;
-        }
-
-        .step-counter {
-          margin-top: 7px;
-          color: var(--bd-green);
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: 17px;
-          font-weight: 600;
-        }
-
-        .step-counter span {
-          color: #a6b1ac;
-          padding: 0 4px;
-        }
-
-        .save-note {
-          display: flex;
-          align-items: center;
-          gap: 7px;
-          margin-top: 6px;
-          color: #8a9690;
-          font-size: 10px;
-        }
-
-        .save-dot {
-          width: 6px;
-          height: 6px;
-          border-radius: 50%;
-          background: #9dbb65;
-        }
-
-        .progress-wrap {
-          margin: 32px 0 42px;
-        }
-
-        .progress-line {
-          height: 3px;
-          overflow: hidden;
-          border-radius: 999px;
-          background: #e6e9e2;
-        }
-
-        .progress-line-fill {
-          height: 100%;
-          border-radius: inherit;
-          background: var(--bd-green);
-          transition: width 350ms ease;
-        }
-
-        .progress-steps {
-          display: grid;
-          grid-template-columns: repeat(6, 1fr);
-          gap: 12px;
-          margin-top: 13px;
-        }
-
-        .progress-step {
-          min-width: 0;
-          display: flex;
-          align-items: center;
-          gap: 7px;
-          color: #a3aca7;
-          font-size: 9px;
-          font-weight: 700;
-          letter-spacing: 0.04em;
-          white-space: nowrap;
-        }
-
-        .progress-step.is-active,
-        .progress-step.is-complete {
-          color: var(--bd-green);
-        }
-
-        .progress-icon {
-          width: 21px;
-          height: 21px;
-          flex: 0 0 21px;
-          display: grid;
-          place-items: center;
-          border: 1px solid #d9ded7;
-          border-radius: 50%;
-          background: #fbfcf8;
-          color: #9da8a2;
-          font-size: 8px;
-        }
-
-        .progress-step.is-active .progress-icon {
-          border-color: var(--bd-green);
-          background: var(--bd-green);
-          color: white;
-          box-shadow: 0 0 0 4px rgba(6, 70, 56, 0.08);
-        }
-
-        .progress-step.is-complete .progress-icon {
-          border-color: #cce29a;
-          background: var(--bd-lime);
-          color: var(--bd-green);
-        }
-
-        .content-card {
-          flex: 1;
-          border: 1px solid var(--bd-line);
-          border-radius: 28px;
-          background: rgba(255, 255, 252, 0.86);
-          box-shadow:
-            0 20px 55px rgba(17, 48, 39, 0.055),
-            0 2px 5px rgba(17, 48, 39, 0.025);
-          padding: clamp(28px, 4vw, 52px);
-        }
-
-        .error-banner {
-          display: flex;
-          gap: 12px;
-          margin-bottom: 28px;
-          padding: 13px 15px;
-          border: 1px solid #edcfca;
-          border-radius: 14px;
-          background: #fff6f4;
-          color: var(--bd-danger);
-          font-size: 12px;
-        }
-
-        .error-banner strong {
-          display: block;
-          margin-bottom: 2px;
-        }
-
-        .error-banner p {
-          margin: 0;
-          line-height: 1.5;
-        }
-
-        .error-icon {
-          width: 22px;
-          height: 22px;
-          flex: 0 0 22px;
-          display: grid;
-          place-items: center;
-          border-radius: 50%;
-          background: #f3d8d3;
-          font-weight: 800;
-        }
-
-        .step-content {
-          animation: stepIn 260ms ease both;
-        }
-
-        @keyframes stepIn {
-          from {
-            opacity: 0;
-            transform: translateY(7px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        .step-intro {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 24px;
-          padding-bottom: 30px;
-          border-bottom: 1px solid var(--bd-line);
-        }
-
-        .step-intro-copy {
-          display: flex;
-          gap: 18px;
-        }
-
-        .step-number {
-          color: #a2b69a;
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: 12px;
-          font-weight: 700;
-          letter-spacing: 0.1em;
-          padding-top: 7px;
-        }
-
-        .step-intro h1 {
-          margin: 0;
-          color: var(--bd-green);
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: clamp(32px, 3.6vw, 48px);
-          line-height: 1.02;
-          letter-spacing: -0.04em;
-          font-weight: 500;
-        }
-
-        .step-intro p {
-          max-width: 600px;
-          margin: 12px 0 0;
-          color: var(--bd-muted);
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: 14px;
-          line-height: 1.65;
-        }
-
-        .secondary-action {
-          flex: 0 0 auto;
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          border: 1px solid #d5ddd3;
-          border-radius: 999px;
-          background: white;
-          color: var(--bd-green);
-          padding: 10px 14px;
-          font-size: 11px;
-          font-weight: 800;
-          cursor: pointer;
-          transition: 150ms ease;
-        }
-
-        .secondary-action:hover {
-          border-color: #b5c4b3;
-          background: #f7f9f2;
-          transform: translateY(-1px);
-        }
-
-        .secondary-action span {
-          font-size: 16px;
-          line-height: 1;
-        }
-
-        .form-section {
-          padding-top: 30px;
-        }
-
-        .section-heading {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 15px;
-          margin-bottom: 19px;
-        }
-
-        .section-kicker {
-          color: #7b8c83;
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: 0.19em;
-        }
-
-        .required-note,
-        .section-meta {
-          color: #a0aaa5;
-          font-size: 9px;
-        }
-
-        .required-note::first-letter {
-          color: #b14e45;
-        }
-
-        .field-stack {
-          display: flex;
-          flex-direction: column;
-          gap: 19px;
-        }
-
-        .field-grid {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 19px;
-        }
-
-        .input {
-          width: 100%;
-          min-height: 48px;
-          border: 1px solid #dfe5de;
-          border-radius: 13px;
-          background: #fff;
-          color: var(--bd-ink);
-          padding: 12px 14px;
-          font-size: 13px;
-          outline: none;
-          transition:
-            border-color 160ms ease,
-            box-shadow 160ms ease,
-            background 160ms ease;
-        }
-
-        .input:hover {
-          border-color: #cbd6cd;
-        }
-
-        .input:focus {
-          border-color: #527c6d;
-          background: #fffefa;
-          box-shadow: 0 0 0 4px rgba(82, 124, 109, 0.1);
-        }
-
-        .input::placeholder {
-          color: #b1b9b5;
-        }
-
-        textarea.input {
-          min-height: 102px;
-          line-height: 1.55;
-        }
-
-        select.input {
-          cursor: pointer;
-        }
-
-        .gst-card {
-          overflow: hidden;
-          border: 1px solid #dfe5de;
-          border-radius: 16px;
-          background: #fbfcf8;
-          transition: 160ms ease;
-        }
-
-        .gst-card.is-enabled {
-          border-color: #c8d9ad;
-          background: #f8fbf1;
-        }
-
-        .gst-toggle-row {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 17px;
-          cursor: pointer;
-        }
-
-        .gst-copy {
-          min-width: 0;
-          display: flex;
-          flex: 1;
-          flex-direction: column;
-          gap: 4px;
-        }
-
-        .gst-copy strong,
-        .availability-toggle strong {
-          color: var(--bd-ink);
-          font-size: 12px;
-        }
-
-        .gst-copy small,
-        .availability-toggle small {
-          color: #8a9690;
-          font-size: 10px;
-        }
-
-        .gst-arrow {
-          color: #9aa69f;
-          font-size: 15px;
-        }
-
-        .custom-checkbox {
-          position: relative;
-          width: 21px;
-          height: 21px;
-          flex: 0 0 21px;
-        }
-
-        .custom-checkbox input {
-          position: absolute;
-          inset: 0;
-          z-index: 2;
-          width: 100%;
-          height: 100%;
-          margin: 0;
-          opacity: 0;
-          cursor: pointer;
-        }
-
-        .checkbox-box {
-          position: absolute;
-          inset: 0;
-          display: grid;
-          place-items: center;
-          border: 1px solid #cdd6ce;
-          border-radius: 6px;
-          background: white;
-          color: transparent;
-          font-size: 12px;
-          font-weight: 900;
-          transition: 150ms ease;
-        }
-
-        .custom-checkbox input:checked + .checkbox-box {
-          border-color: var(--bd-green);
-          background: var(--bd-green);
-          color: white;
-        }
-
-        .gst-field {
-          padding: 0 17px 17px;
-        }
-
-        .table-list,
-        .menu-list {
-          display: flex;
-          flex-direction: column;
-          gap: 11px;
-        }
-
-        .table-row {
-          display: grid;
-          grid-template-columns: 30px minmax(0, 1fr) 30px;
-          gap: 13px;
-          align-items: center;
-          padding: 15px;
-          border: 1px solid #e0e5df;
-          border-radius: 17px;
-          background: #fff;
-          transition: 150ms ease;
-        }
-
-        .table-row:hover,
-        .menu-card:hover {
-          border-color: #cbd7cc;
-          box-shadow: 0 7px 24px rgba(25, 55, 45, 0.04);
-        }
-
-        .row-number {
-          color: #9aab9f;
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: 11px;
-          font-weight: 700;
-        }
-
-        .table-fields {
-          display: grid;
-          grid-template-columns: 1.4fr 0.6fr 1fr;
-          gap: 13px;
-          align-items: end;
-        }
-
-        .icon-remove {
-          width: 29px;
-          height: 29px;
-          border: 0;
-          border-radius: 50%;
-          background: #f5f6f2;
-          color: #87938d;
-          font-size: 20px;
-          line-height: 1;
-          cursor: pointer;
-          transition: 150ms ease;
-        }
-
-        .icon-remove:hover {
-          background: #fff0ee;
-          color: #a74337;
-        }
-
-        .empty-state {
-          display: flex;
-          align-items: center;
-          flex-direction: column;
-          justify-content: center;
-          min-height: 220px;
-          padding: 32px;
-          border: 1px dashed #cfd8d0;
-          border-radius: 18px;
-          background: #fcfdf9;
-          text-align: center;
-        }
-
-        .empty-icon {
-          width: 45px;
-          height: 45px;
-          display: grid;
-          place-items: center;
-          margin-bottom: 13px;
-          border-radius: 50%;
-          background: #eef5dd;
-          color: #6f8d4e;
-          font-size: 18px;
-        }
-
-        .empty-state strong {
-          color: var(--bd-green);
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: 17px;
-          font-weight: 600;
-        }
-
-        .empty-state span {
-          margin-top: 5px;
-          color: #8b9791;
-          font-size: 11px;
-        }
-
-        .text-action {
-          margin-top: 16px;
-          border: 0;
-          background: transparent;
-          color: var(--bd-green);
-          font-size: 11px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .text-action:hover {
-          text-decoration: underline;
-          text-underline-offset: 3px;
-        }
-
-        .menu-card {
-          padding: 17px;
-          border: 1px solid #e0e5df;
-          border-radius: 18px;
-          background: white;
-          transition: 150ms ease;
-        }
-
-        .menu-card-top {
-          display: flex;
-          align-items: center;
-          gap: 11px;
-          margin-bottom: 18px;
-        }
-
-        .menu-card-top strong {
-          display: block;
-          color: var(--bd-green);
-          font-size: 12px;
-        }
-
-        .menu-card-top span {
-          display: block;
-          margin-top: 3px;
-          color: #9aa59f;
-          font-size: 9px;
-        }
-
-        .remove-link {
-          margin-left: auto;
-          border: 0;
-          background: transparent;
-          color: #9b6b64;
-          font-size: 10px;
-          cursor: pointer;
-        }
-
-        .remove-link:hover {
-          color: #a74337;
-          text-decoration: underline;
-          text-underline-offset: 3px;
-        }
-
-        .menu-fields {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 17px;
-        }
-
-        .availability-toggle {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          margin-top: 17px;
-          padding-top: 14px;
-          border-top: 1px solid #edf0eb;
-          cursor: pointer;
-        }
-
-        .availability-toggle > span:last-child {
-          display: flex;
-          flex-direction: column;
-          gap: 3px;
-        }
-
-        .completion-content {
-          min-height: 520px;
-          display: flex;
-          align-items: center;
-          flex-direction: column;
-          justify-content: center;
-          text-align: center;
-          animation: stepIn 300ms ease both;
-        }
-
-        .completion-icon {
-          width: 62px;
-          height: 62px;
-          display: grid;
-          place-items: center;
-          border: 7px solid #eff5e5;
-          border-radius: 50%;
-          background: var(--bd-green);
-          color: var(--bd-lime);
-          font-size: 20px;
-          font-weight: 900;
-        }
-
-        .completion-content .eyebrow {
-          margin-top: 22px;
-        }
-
-        .completion-content h1 {
-          margin: 11px 0 0;
-          color: var(--bd-green);
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: clamp(35px, 4vw, 51px);
-          line-height: 1;
-          letter-spacing: -0.045em;
-          font-weight: 500;
-        }
-
-        .completion-content h1 em {
-          font-weight: 400;
-        }
-
-        .completion-copy {
-          max-width: 590px;
-          margin: 15px auto 0;
-          color: #7e8a84;
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: 13px;
-          line-height: 1.65;
-        }
-
-        .founder-banner {
-          width: 100%;
-          max-width: 650px;
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          margin-top: 25px;
-          padding: 13px 15px;
-          border: 1px solid #d3dfbd;
-          border-radius: 16px;
-          background: #f4f8e9;
-          text-align: left;
-        }
-
-        .founder-banner-icon {
-          width: 37px;
-          height: 37px;
-          flex: 0 0 37px;
-          display: grid;
-          place-items: center;
-          border-radius: 50%;
-          background: var(--bd-lime);
-          color: var(--bd-green);
-          font-size: 10px;
-          font-weight: 900;
-        }
-
-        .founder-banner div:nth-child(2) {
-          flex: 1;
-          display: flex;
-          flex-direction: column;
-          gap: 3px;
-        }
-
-        .founder-banner span {
-          color: #71834e;
-          font-size: 8px;
-          font-weight: 900;
-          letter-spacing: 0.16em;
-        }
-
-        .founder-banner strong {
-          color: var(--bd-green);
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: 14px;
-          font-weight: 600;
-        }
-
-        .founder-banner-arrow {
-          color: #779058;
-          font-size: 18px;
-        }
-
-        .summary-grid {
-          width: 100%;
-          max-width: 650px;
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 9px;
-          margin-top: 12px;
-          text-align: left;
-        }
-
-        .summary-grid > div {
-          border-color: #e1e6df !important;
-          background: #fbfcf8 !important;
-          border-radius: 14px !important;
-          padding: 13px !important;
-        }
-
-        .summary-grid > div > div:first-child {
-          color: #96a19b !important;
-          font-size: 8px !important;
-          letter-spacing: 0.15em !important;
-        }
-
-        .summary-grid > div > div:last-child {
-          color: var(--bd-green) !important;
-          font-size: 12px !important;
-        }
-
-        .primary-action {
-          min-height: 46px;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          border: 0;
-          border-radius: 999px;
-          background: var(--bd-green);
-          color: white;
-          padding: 0 20px;
-          font-size: 11px;
-          font-weight: 800;
-          box-shadow: 0 9px 20px rgba(4, 62, 49, 0.13);
-          cursor: pointer;
-          transition:
-            transform 150ms ease,
-            box-shadow 150ms ease,
-            background 150ms ease;
-        }
-
-        .primary-action:hover:not(:disabled) {
-          background: #075442;
-          transform: translateY(-1px);
-          box-shadow: 0 12px 25px rgba(4, 62, 49, 0.18);
-        }
-
-        .primary-action:disabled {
-          cursor: not-allowed;
-          opacity: 0.58;
-        }
-
-        .primary-action-large {
-          width: 100%;
-          max-width: 650px;
-          margin-top: 13px;
-          min-height: 52px;
-          border-radius: 14px;
-        }
-
-        .spinner {
-          width: 14px;
-          height: 14px;
-          border: 2px solid rgba(255,255,255,.35);
-          border-top-color: white;
-          border-radius: 50%;
-          animation: spin 700ms linear infinite;
-        }
-
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-
-        .secure-note {
-          margin: 11px 0 0;
-          color: #a0aaa5;
-          font-size: 9px;
-        }
-
-        .form-navigation {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 15px;
-          margin-top: 20px;
-        }
-
-        .back-action {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          min-height: 46px;
-          border: 1px solid #dfe4de;
-          border-radius: 999px;
-          background: rgba(255,255,255,.72);
-          color: #6f7c75;
-          padding: 0 17px;
-          font-size: 11px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: 150ms ease;
-        }
-
-        .back-action:hover:not(:disabled) {
-          border-color: #c9d3ca;
-          color: var(--bd-green);
-        }
-
-        .back-action:disabled {
-          visibility: hidden;
-        }
-
-        .nav-complete {
-          min-height: 46px;
-          display: inline-flex;
-          align-items: center;
-          color: #87938d;
-          font-size: 10px;
-          font-weight: 700;
-        }
-
-        @media (max-width: 980px) {
-          .onboarding-grid {
-            grid-template-columns: 1fr;
-          }
-
-          .brand-panel {
-            min-height: auto;
-          }
-
-          .brand-panel-inner {
-            min-height: auto;
-            padding: 28px 28px 30px;
-          }
-
-          .brand-copy {
-            margin-top: 0;
-            padding: 42px 0 22px;
-          }
-
-          .brand-copy h2 {
-            font-size: clamp(42px, 8vw, 62px);
-          }
-
-          .brand-points,
-          .brand-footer {
-            display: none;
-          }
-
-          .founder-offer {
-            max-width: 650px;
-          }
-
-          .form-panel-inner {
-            min-height: auto;
-          }
-        }
-
-        @media (max-width: 700px) {
-          .brand-panel {
-            display: none;
-          }
-
-          .mobile-brand {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 20px;
-            padding-bottom: 24px;
-          }
-
-          .brand-mark-dark {
-            background: var(--bd-green);
-            color: var(--bd-lime);
-          }
-
-          .mobile-offer {
-            max-width: 185px;
-            border: 1px solid #d4e1bc;
-            border-radius: 999px;
-            background: #f1f7e5;
-            color: #71834e;
-            padding: 8px 10px;
-            font-size: 7px;
-            line-height: 1.35;
-            text-align: center;
-            font-weight: 900;
-            letter-spacing: 0.12em;
-          }
-
-          .form-panel-inner {
-            padding: 22px 16px 24px;
-          }
-
-          .form-topbar {
-            align-items: center;
-          }
-
-          .save-note {
-            display: none;
-          }
-
-          .progress-wrap {
-            margin: 25px 0 25px;
-          }
-
-          .progress-steps {
-            grid-template-columns: repeat(6, minmax(48px, 1fr));
-            gap: 5px;
-            overflow-x: auto;
-            padding-bottom: 3px;
-          }
-
-          .progress-step {
-            flex-direction: column;
-            justify-content: flex-start;
-            gap: 5px;
-            font-size: 7px;
-            text-align: center;
-          }
-
-          .progress-icon {
-            width: 23px;
-            height: 23px;
-            flex-basis: 23px;
-          }
-
-          .content-card {
-            border-radius: 20px;
-            padding: 22px 17px;
-          }
-
-          .step-intro {
-            flex-direction: column;
-            gap: 18px;
-            padding-bottom: 22px;
-          }
-
-          .step-intro-copy {
-            gap: 11px;
-          }
-
-          .step-number {
-            padding-top: 5px;
-            font-size: 10px;
-          }
-
-          .step-intro h1 {
-            font-size: 33px;
-          }
-
-          .step-intro p {
-            font-size: 12px;
-          }
-
-          .secondary-action {
-            align-self: flex-start;
-          }
-
-          .field-grid,
-          .menu-fields {
-            grid-template-columns: 1fr;
-          }
-
-          .table-row {
-            grid-template-columns: 25px minmax(0, 1fr) 29px;
-            padding: 12px;
-          }
-
-          .table-fields {
-            grid-template-columns: 1fr;
-          }
-
-          .table-fields .input {
-            min-height: 44px;
-          }
-
-          .summary-grid {
-            grid-template-columns: 1fr;
-          }
-
-          .completion-content {
-            min-height: 0;
-          }
-
-          .completion-content h1 {
-            font-size: 38px;
-          }
-
-          .founder-banner {
-            align-items: flex-start;
-          }
-
-          .founder-banner-arrow {
-            display: none;
-          }
-
-          .form-navigation {
-            margin-top: 14px;
-          }
-
-          .back-action,
-          .primary-action {
-            min-height: 45px;
-          }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .step-content,
-          .completion-content,
-          .spinner {
-            animation: none !important;
-          }
-
-          *,
-          *::before,
-          *::after {
-            scroll-behavior: auto !important;
-            transition-duration: 0.01ms !important;
-          }
-        }
-      `}</style>
-    </main>
+              </motion.footer>
+
+              <motion.footer
+                variants={item}
+                className={`mt-3 flex flex-shrink-0 justify-between text-[9px] text-[var(--muted)] lg:hidden ${VERY_SHORT}`}
+              >
+                <span>© Bombay Desk</span>
+                <span>Restaurant operations, simplified.</span>
+              </motion.footer>
+            </motion.div>
+          </section>
+        </div>
+      </main>
+    </MotionConfig>
   );
 }
 
-/*
- * -------------------------------------------------------------
- * Presentation helpers
- * -------------------------------------------------------------
- */
+/* ============================================================
+   REUSABLE COMPONENTS
+   ============================================================ */
+
+/* counts up once on load */
+function CountUp({ to, delay = 0.5 }: { to: number; delay?: number }) {
+  const reduceMotion = useReducedMotion();
+  const value = useMotionValue(reduceMotion ? to : 0);
+  const rounded = useTransform(value, (latest) => Math.round(latest));
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    const controls = animate(value, to, {
+      duration: 1.2,
+      delay,
+      ease: "easeOut",
+    });
+    return () => controls.stop();
+  }, [value, to, delay, reduceMotion]);
+
+  return <motion.span>{rounded}</motion.span>;
+}
 
 function StepIntro({
   number,
@@ -2601,75 +1790,153 @@ function StepIntro({
   number: string;
   title: string;
   description: string;
-  action?: React.ReactNode;
+  action?: ReactNode;
 }) {
   return (
-    <div className="step-intro">
-      <div className="step-intro-copy">
-        <span className="step-number">{number}</span>
+    <motion.div
+      variants={item}
+      className="flex flex-shrink-0 items-start justify-between gap-3 border-b border-[var(--border)] pb-3"
+    >
+      <div className="flex min-w-0 gap-3">
+        <span className="pt-1 font-mono text-[11px] font-bold text-[var(--accent)]">
+          {number}
+        </span>
 
-        <div>
-          <h1>{title}</h1>
-          <p>{description}</p>
+        <div className="min-w-0">
+          <h3 className="font-serif text-xl font-medium leading-tight tracking-tight sm:text-2xl">
+            {title}
+          </h3>
+
+          <p className="mt-1 max-w-xl text-[11px] leading-5 text-[var(--muted)]">
+            {description}
+          </p>
         </div>
       </div>
 
-      {action}
-    </div>
+      {action && <div className="flex-shrink-0">{action}</div>}
+    </motion.div>
   );
 }
-
-/*
- * -------------------------------------------------------------
- * Field
- * -------------------------------------------------------------
- */
 
 function Field({
   label,
   required = false,
+  className = "",
+  animated = true,
   children,
 }: {
   label: string;
   required?: boolean;
-  children: React.ReactNode;
+  className?: string;
+  /* false for fields that mount later (rows, GST box): they must not wait for a stagger signal */
+  animated?: boolean;
+  children: ReactNode;
 }) {
   return (
-    <div>
-      <label className="mb-2 block text-[10px] font-bold uppercase tracking-[0.12em] text-[#718078]">
+    <motion.label
+      variants={animated ? item : undefined}
+      className={`app-field ${className}`}
+    >
+      <span className="app-label">
         {label}
-        {required && (
-          <span className="ml-1 text-[#b14e45]">*</span>
-        )}
-      </label>
-
+        {required && <span className="ml-1 text-[var(--accent)]">*</span>}
+      </span>
       {children}
-    </div>
+    </motion.label>
   );
 }
 
-/*
- * -------------------------------------------------------------
- * Summary
- * -------------------------------------------------------------
- */
+/* One dropdown for the whole app: native list, custom chevron with even spacing */
+function SelectBox({ className = "", style, children, ...props }: ComponentProps<"select">) {
+  return (
+    <span className="relative block w-full min-w-0">
+      <select
+        {...props}
+        className={`app-control w-full min-w-0 truncate [&>option]:bg-[var(--surface)] [&>option]:text-[var(--ink)] ${className}`}
+        style={{
+          appearance: "none",
+          WebkitAppearance: "none",
+          paddingRight: "2.5rem",
+          ...style,
+        }}
+      >
+        {children}
+      </select>
 
-function Summary({
-  label,
-  value,
+      <ChevronDown
+        size={16}
+        aria-hidden
+        className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+      />
+    </span>
+  );
+}
+
+function ListHeading({ left, right }: { left: string; right: string }) {
+  return (
+    <motion.div
+      variants={item}
+      className="mb-2 mt-3 flex flex-shrink-0 items-center justify-between gap-3 text-[9px] font-bold tracking-widest"
+    >
+      <span className="text-[var(--muted)]">{left}</span>
+      <span className="text-[var(--accent)]">{right}</span>
+    </motion.div>
+  );
+}
+
+function EmptyState({
+  title,
+  description,
+  action,
+  onClick,
 }: {
-  label: string;
-  value: string;
+  title: string;
+  description: string;
+  action: string;
+  onClick: () => void;
 }) {
   return (
-    <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
-      <div className="text-xs font-medium uppercase tracking-wide text-gray-400">
-        {label}
-      </div>
+    <motion.div
+      initial={{ opacity: 0, scale: 0.97 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.3, ease }}
+      className="flex min-h-36 flex-col items-center justify-center rounded-[var(--radius-xl)] border border-dashed border-[var(--border-strong)] bg-[var(--surface-raised)] p-6 text-center"
+    >
+      <span className="grid h-10 w-10 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)]">
+        <Plus size={18} />
+      </span>
 
-      <div className="mt-1 font-medium text-gray-900">
-        {value}
-      </div>
-    </div>
+      <strong className="mt-3 font-serif text-lg font-medium">{title}</strong>
+
+      <p className="mt-1 text-xs text-[var(--muted)]">{description}</p>
+
+      <button
+        type="button"
+        onClick={onClick}
+        className="mt-3 text-xs font-bold text-[var(--accent)] hover:text-[var(--accent-hover)]"
+      >
+        {action}
+      </button>
+    </motion.div>
   );
 }
+
+function Summary({ label, value }: { label: string; value: string }) {
+  return (
+    <motion.div
+      variants={item}
+      className="min-w-0 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-raised)] p-3"
+    >
+      <span className="block text-[9px] font-bold uppercase tracking-wider text-[var(--muted)]">
+        {label}
+      </span>
+
+      <strong className="mt-1 block truncate text-xs font-semibold">
+        {value}
+      </strong>
+    </motion.div>
+  );
+
+}
+
+

@@ -1,6 +1,7 @@
 
 "use client";
 
+import { useEffect } from "react";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -25,6 +26,20 @@ export function Sheet({
   className = "",
   children,
 }: Props) {
+  useEffect(() => {
+    if (!open) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const position =
@@ -34,29 +49,32 @@ export function Sheet({
 
   return (
     <div className={className}>
+      {/* Backdrop */}
       <button
         type="button"
         aria-label={`Close ${title}`}
         onClick={onClose}
-        className="fixed inset-0 z-40 bg-zinc-950/40"
+        className="fixed inset-0 z-40 cursor-default bg-black/45"
       />
 
+      {/* Sheet */}
       <section
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col border border-[#e8ebe3] bg-[#fffefa] shadow-2xl ${
-          variant === "panel" ? "rounded-t-none" : ""
+        className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col border border-[var(--border)] bg-[var(--surface)] ${
+          variant === "panel" ? "" : ""
         } ${position}`}
       >
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[#eceee8] px-5 py-4">
+        {/* Header */}
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border)] px-4 py-4 sm:px-5">
           <div className="min-w-0">
-            <h2 className="truncate text-lg font-semibold text-[#30372e]">
+            <h2 className="truncate text-base font-semibold text-[var(--ink)] sm:text-lg">
               {title}
             </h2>
 
             {subtitle && (
-              <div className="mt-0.5 text-sm text-[#858b80]">
+              <div className="mt-1 text-xs text-[var(--muted)] sm:text-sm">
                 {subtitle}
               </div>
             )}
@@ -69,14 +87,15 @@ export function Sheet({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="flex h-10 w-10 items-center justify-center text-zinc-400 transition-colors hover:bg-[#f2f3ed] hover:text-[#30372e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+              className="flex h-9 w-9 items-center justify-center text-[var(--muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
               <X size={18} />
             </button>
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Content */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {children}
         </div>
       </section>

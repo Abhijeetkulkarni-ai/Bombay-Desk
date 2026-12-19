@@ -1,3 +1,4 @@
+
 "use client";
 
 import { Plus, Tag, Utensils } from "lucide-react";
@@ -18,25 +19,25 @@ export default function MenuHeader({
   onAddItem,
 }: Props) {
   return (
-    <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <header className="mb-4 flex min-w-0 flex-col gap-3 sm:mb-5 lg:flex-row lg:items-center lg:justify-between">
       <div className="min-w-0">
-        <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#849089]">
-          <Utensils size={14} aria-hidden="true" />
+        <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.13em] text-[var(--muted)]">
+          <Utensils size={13} aria-hidden="true" />
           Restaurant Menu
         </div>
 
-        <h1 className="text-2xl font-semibold tracking-[-0.035em] text-[#30372e] md:text-[30px]">
+        <h1 className="app-page-title text-xl sm:text-2xl lg:text-[28px]">
           Menu Management
         </h1>
 
-        <p className="mt-1 text-[13px] text-[#849089]">
+        <p className="app-page-description mt-1 text-[11px] sm:text-xs">
           Manage your menu, pricing, variants and item availability.
         </p>
 
         {branchActive && (
-          <div className="mt-3 inline-flex items-center gap-2  border border-[#e0e7e2] bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#244d3b]">
+          <div className="app-status app-status-online mt-2 inline-flex items-center gap-1.5 px-2 py-1 text-[9px] font-semibold">
             <span
-              className="h-1.5 w-1.5  bg-[#2F8057]"
+              className="h-1.5 w-1.5 rounded-full bg-[var(--ok)]"
               aria-hidden="true"
             />
             Branch active
@@ -49,9 +50,9 @@ export default function MenuHeader({
           type="button"
           onClick={onAddCategory}
           disabled={!canAddCategory}
-          className="flex h-10 items-center gap-2  border border-[#e0e7e2] bg-white px-3.5 text-[13px] font-semibold text-[#30372e] transition-colors hover:border-[#b8c8bd] hover:bg-[#f8faf8] disabled:cursor-not-allowed disabled:opacity-50"
+          className="app-button app-button-secondary flex h-9 items-center gap-1.5 px-3 text-[11px] sm:text-xs"
         >
-          <Tag size={16} aria-hidden="true" />
+          <Tag size={14} aria-hidden="true" />
           Add Category
         </button>
 
@@ -59,9 +60,9 @@ export default function MenuHeader({
           type="button"
           onClick={onAddItem}
           disabled={!canAddItem}
-          className="flex h-10 items-center gap-2  bg-[#244d3b] px-3.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#193d2e] disabled:cursor-not-allowed disabled:opacity-50"
+          className="app-button app-button-primary flex h-9 items-center gap-1.5 px-3 text-[11px] sm:text-xs"
         >
-          <Plus size={17} aria-hidden="true" />
+          <Plus size={15} aria-hidden="true" />
           Add Item
         </button>
       </div>

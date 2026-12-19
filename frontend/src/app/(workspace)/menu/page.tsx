@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
 import {
   createMenuCategory,
   createMenuItem,
@@ -187,7 +188,6 @@ export default function MenuPage() {
       const requestId = ++menuRequestIdRef.current;
 
       try {
-
         setError("");
 
         const response = await getMenu(branchId, options);
@@ -461,9 +461,9 @@ export default function MenuPage() {
         current.map((existing) =>
           existing.id === item.id
             ? {
-              ...existing,
-              is_available: !existing.is_available,
-            }
+                ...existing,
+                is_available: !existing.is_available,
+              }
             : existing
         )
       );
@@ -537,12 +537,11 @@ export default function MenuPage() {
     selectedCategory === "all"
       ? "All Items"
       : categories.find((category) => category.id === selectedCategory)?.name ??
-      "Menu";
-
+        "Menu";
 
   return (
-    <main className="min-h-screen bg-[#fbfaf6] text-[#30372e]">
-      <div className="mx-auto max-w-[1600px] p-4 md:p-6 lg:p-7">
+    <main className="app-main min-h-screen w-full min-w-0 overflow-x-clip bg-[var(--bg)] text-[var(--ink)]">
+      <div className="app-content mx-auto w-full min-w-0 max-w-[1600px] p-4 md:p-6 lg:p-7">
         <MenuHeader
           branchActive={Boolean(activeBranchId)}
           canAddCategory={branchReady && !saving}
@@ -557,7 +556,7 @@ export default function MenuPage() {
         />
 
         {!activeBranchId && (
-          <div className="mb-5  border border-[#e0e7e2] bg-white px-4 py-3 text-sm text-[#849089]">
+          <div className="app-panel mb-5 px-4 py-3 text-sm text-[var(--muted)]">
             Select an active branch to load its menu.
           </div>
         )}
@@ -586,10 +585,11 @@ export default function MenuPage() {
 
             <div className="mb-4 mt-5 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-base font-semibold tracking-tight text-[#30372e]">
+                <h2 className="text-base font-semibold tracking-tight text-[var(--ink)]">
                   {selectedCategoryName}
                 </h2>
-                <p className="mt-1 text-xs text-[#849089]">
+
+                <p className="app-muted mt-1 text-xs">
                   {filteredItems.length} menu{" "}
                   {filteredItems.length === 1 ? "item" : "items"}
                 </p>
@@ -602,7 +602,7 @@ export default function MenuPage() {
                   void loadMenu(activeBranchId, { forceRefresh: true })
                 }
                 disabled={!branchReady || loading || saving}
-                className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-[#e0e7e2] bg-white px-3 py-2 text-xs font-medium text-[#526052] transition hover:bg-[#f4f7f3] disabled:cursor-not-allowed disabled:opacity-50"
+                className="app-button app-button-secondary inline-flex h-9 shrink-0 items-center gap-2 px-3 text-xs disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span className={loading ? "animate-spin" : ""}>↻</span>
                 Refresh
@@ -647,4 +647,3 @@ export default function MenuPage() {
     </main>
   );
 }
-

@@ -13,7 +13,7 @@ export default function OrderStatusBadge({
 
   if (!config) {
     return (
-      <span className="inline-flex items-center gap-1.5 bg-[#f1f3f2] px-2.5 py-1.5 text-[10px] font-semibold text-[#68756d]">
+      <span className="app-status inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[10px] font-semibold">
         <CheckCircle2 size={11} />
         {status}
       </span>
@@ -23,9 +23,7 @@ export default function OrderStatusBadge({
   const Icon = config.icon;
 
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[10px] font-semibold ${config.bg} ${config.text}`}
-    >
+    <span className="app-status inline-flex items-center gap-1.5 border border-[var(--border)] bg-[var(--surface-raised)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
       <Icon size={11} />
       {config.label}
     </span>

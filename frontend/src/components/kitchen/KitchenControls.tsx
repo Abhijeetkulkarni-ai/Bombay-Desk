@@ -1,3 +1,4 @@
+
 "use client";
 
 import type { KitchenStatus } from "@/lib/kitchen/types";
@@ -25,22 +26,36 @@ const tabs: { value: FilterStatus; label: string }[] = [
 export function KitchenControls(props: Props) {
   return (
     <section className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-      <nav className="flex min-w-0 gap-1 overflow-x-auto border-b border-[#dce4de]">
-        {tabs.map((tab) => (
-          <button
-            key={tab.value}
-            type="button"
-            onClick={() => props.onStatusChange(tab.value)}
-            className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-xs font-semibold ${
-              props.activeStatus === tab.value
-                ? "border-[#315d43] text-[#315d43]"
-                : "border-transparent text-[#849087] hover:text-[#344b3b]"
-            }`}
-          >
-            {tab.label}
-            <span className="text-[10px] tabular-nums">{props.counts[tab.value]}</span>
-          </button>
-        ))}
+      <nav
+        aria-label="Filter kitchen orders"
+        className="flex min-w-0 gap-1 overflow-x-auto border-b border-[var(--border)]"
+      >
+        {tabs.map((tab) => {
+          const active = props.activeStatus === tab.value;
+
+          return (
+            <button
+              key={tab.value}
+              type="button"
+              onClick={() => props.onStatusChange(tab.value)}
+              aria-pressed={active}
+              className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-xs font-semibold transition-colors ${
+                active
+                  ? "border-[var(--accent)] text-[var(--accent)]"
+                  : "border-transparent text-[var(--muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              {tab.label}
+              <span
+                className={`text-[10px] tabular-nums ${
+                  active ? "text-[var(--accent)]" : "text-[var(--subtle)]"
+                }`}
+              >
+                {props.counts[tab.value]}
+              </span>
+            </button>
+          );
+        })}
       </nav>
 
       <div className="flex items-center gap-2">
@@ -48,13 +63,19 @@ export function KitchenControls(props: Props) {
           value={props.search}
           onChange={(event) => props.onSearchChange(event.target.value)}
           placeholder="Search order..."
-          className="h-10 min-w-0 border border-[#dce4de] bg-white px-3 text-xs outline-none placeholder:text-[#a0aaa3] focus:border-[#527b5d] sm:w-52"
+          aria-label="Search kitchen orders"
+          className="h-10 min-w-0 border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] outline-none placeholder:text-[var(--subtle)] focus:border-[var(--accent)] sm:w-52"
         />
+
         <button
           type="button"
           onClick={props.onToggleSound}
           aria-pressed={props.soundEnabled}
-          className="h-10 shrink-0 border border-[#c8dfce] bg-[#edf6ef] px-3 text-xs font-semibold text-[#28764e]"
+          className={`h-10 shrink-0 border px-3 text-xs font-semibold transition-colors ${
+            props.soundEnabled
+              ? "border-[var(--ok)] bg-[var(--surface-raised)] text-[var(--ok)]"
+              : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
+          }`}
         >
           Sound {props.soundEnabled ? "On" : "Off"}
         </button>

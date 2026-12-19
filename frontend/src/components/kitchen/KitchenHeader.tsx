@@ -1,3 +1,4 @@
+
 "use client";
 
 type Props = {
@@ -11,10 +12,10 @@ export function KitchenHeader({
 }: Props) {
   return (
     <header className="flex flex-col gap-1">
-      <h1 className="text-3xl font-semibold tracking-[-0.045em] text-[#203329]">
+      <h1 className="text-3xl font-semibold tracking-[-0.045em] text-[var(--ink)]">
         {title}
       </h1>
-      <p className="text-sm text-[#7b8981]">{description}</p>
+      <p className="text-sm text-[var(--muted)]">{description}</p>
     </header>
   );
 }

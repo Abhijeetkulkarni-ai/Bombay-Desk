@@ -1,8 +1,8 @@
+
 "use client";
 
 import Link from "next/link";
 import {
-  Bell,
   BriefcaseBusiness,
   CheckCircle2,
   ChevronDown,
@@ -171,12 +171,6 @@ const roles: Array<StaffRole | "All Roles"> = [
   "Kitchen Staff",
 ];
 
-const currency = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  maximumFractionDigits: 0,
-});
-
 export default function StaffPage() {
   const [staff, setStaff] = useState(initialStaff);
   const [search, setSearch] = useState("");
@@ -236,256 +230,240 @@ export default function StaffPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f6f8f5] text-[#17231d]">
-      <div className="flex min-h-screen">
-     
-
-        {/* Main */}
-        <section className="min-w-0 flex-1">
-         
-
-          <div className="p-5 sm:p-8">
-            {/* Heading */}
-            <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
-              <div>
-                <div className="mb-2 flex items-center gap-2 text-xs font-medium text-[#7a8880]">
-                  <Link
-                    href="/dashboard"
-                    className="hover:text-[#176b45]"
-                  >
-                    Overview
-                  </Link>
-
-                  <span>/</span>
-
-                  <span className="text-[#23342b]">Staff</span>
-                </div>
-
-                <h1 className="text-[32px] font-semibold tracking-[-0.045em] text-[#15221b] sm:text-[38px]">
-                  Staff
-                </h1>
-
-                <p className="mt-1.5 text-sm text-[#7b8981]">
-                  Manage your team, roles, shifts and access.
-                </p>
-              </div>
-
-              <button
-                onClick={() => setShowAddModal(true)}
-                className="flex h-10 w-fit items-center gap-2 rounded-xl bg-[#173f2d] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#123524]"
+    <main className="app-main min-h-screen w-full min-w-0 overflow-x-clip bg-[var(--bg)] text-[var(--ink)]">
+      <section className="app-content min-w-0">
+        <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
+          <div>
+            <div className="mb-2 flex items-center gap-2 text-xs font-medium text-[var(--muted)]">
+              <Link
+                href="/dashboard"
+                className="transition-colors hover:text-[var(--accent)]"
               >
-                <Plus size={16} />
-                Add staff
+                Overview
+              </Link>
+
+              <span>/</span>
+
+              <span className="text-[var(--ink)]">Staff</span>
+            </div>
+
+            <h1 className="app-page-title">Staff</h1>
+
+            <p className="app-page-description">
+              Manage your team, roles, shifts and access.
+            </p>
+          </div>
+
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="app-button app-button-primary h-10 w-fit gap-2 px-4"
+          >
+            <Plus size={16} />
+            Add staff
+          </button>
+        </div>
+
+        {/* Metrics */}
+        <div className="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <MetricCard
+            label="Total staff"
+            value={staff.length.toString()}
+            helper="All team members"
+            icon={Users}
+          />
+
+          <MetricCard
+            label="Active staff"
+            value={activeStaff.toString()}
+            helper="Currently working"
+            icon={CheckCircle2}
+          />
+
+          <MetricCard
+            label="On leave"
+            value={onLeave.toString()}
+            helper="Currently unavailable"
+            icon={Clock3}
+          />
+
+          <MetricCard
+            label="Staff hours"
+            value={`${totalHours}h`}
+            helper="Tracked this period"
+            icon={BriefcaseBusiness}
+          />
+        </div>
+
+        {/* Team summary */}
+        <div className="mt-6 grid gap-4 lg:grid-cols-3">
+          <SummaryCard
+            label="Front of house"
+            value="3"
+            helper="Managers, cashiers & waiters"
+            icon={Users}
+          />
+
+          <SummaryCard
+            label="Kitchen team"
+            value="2"
+            helper="Chefs & kitchen staff"
+            icon={BriefcaseBusiness}
+          />
+
+          <SummaryCard
+            label="Attendance"
+            value="94.2%"
+            helper="Team attendance rate"
+            icon={CheckCircle2}
+          />
+        </div>
+
+        {/* Role filters */}
+        <div className="mt-7 overflow-x-auto">
+          <div className="flex min-w-max gap-2">
+            {roles.map((role) => (
+              <button
+                key={role}
+                onClick={() => setActiveRole(role)}
+                aria-pressed={activeRole === role}
+                className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                  activeRole === role
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
+                }`}
+              >
+                {role}
               </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Status filters */}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(
+            ["All", "Active", "On Leave", "Inactive"] as const
+          ).map((status) => (
+            <button
+              key={status}
+              onClick={() => setActiveStatus(status)}
+              aria-pressed={activeStatus === status}
+              className={`rounded-xl px-3 py-1.5 text-[10px] font-semibold transition-colors ${
+                activeStatus === status
+                  ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                  : "bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
+              }`}
+            >
+              {status}
+            </button>
+          ))}
+        </div>
+
+        {/* Staff table */}
+        <div className="app-card mt-4 overflow-hidden p-0">
+          <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
+            <div>
+              <p className="text-sm font-semibold text-[var(--ink)]">
+                Team directory
+              </p>
+
+              <p className="mt-0.5 text-xs text-[var(--muted)]">
+                {filteredStaff.length} team members
+              </p>
             </div>
 
-            {/* Metrics */}
-            <div className="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <MetricCard
-                label="Total staff"
-                value={staff.length.toString()}
-                helper="All team members"
-                icon={Users}
-              />
+            <button className="app-button app-button-secondary hidden h-9 items-center gap-2 px-3 text-xs sm:flex">
+              Latest joined
+              <ChevronDown size={13} />
+            </button>
+          </div>
 
-              <MetricCard
-                label="Active staff"
-                value={activeStaff.toString()}
-                helper="Currently working"
-                icon={CheckCircle2}
-              />
+          {/* Desktop */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[1000px]">
+              <thead>
+                <tr className="border-b border-[var(--border)] bg-[var(--surface-raised)] text-left">
+                  {[
+                    "Staff member",
+                    "Role",
+                    "Shift",
+                    "Performance",
+                    "Status",
+                  ].map((heading) => (
+                    <th
+                      key={heading}
+                      className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)] first:px-5"
+                    >
+                      {heading}
+                    </th>
+                  ))}
 
-              <MetricCard
-                label="On leave"
-                value={onLeave.toString()}
-                helper="Currently unavailable"
-                icon={Clock3}
-              />
+                  <th className="px-5 py-3" />
+                </tr>
+              </thead>
 
-              <MetricCard
-                label="Staff hours"
-                value={`${totalHours}h`}
-                helper="Tracked this period"
-                icon={BriefcaseBusiness}
-              />
-            </div>
-
-            {/* Team summary */}
-            <div className="mt-6 grid gap-4 lg:grid-cols-3">
-              <SummaryCard
-                label="Front of house"
-                value="3"
-                helper="Managers, cashiers & waiters"
-                icon={Users}
-              />
-
-              <SummaryCard
-                label="Kitchen team"
-                value="2"
-                helper="Chefs & kitchen staff"
-                icon={BriefcaseBusiness}
-              />
-
-              <SummaryCard
-                label="Attendance"
-                value="94.2%"
-                helper="Team attendance rate"
-                icon={CheckCircle2}
-              />
-            </div>
-
-            {/* Role filters */}
-            <div className="mt-7 overflow-x-auto">
-              <div className="flex min-w-max gap-2">
-                {roles.map((role) => (
-                  <button
-                    key={role}
-                    onClick={() => setActiveRole(role)}
-                    className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
-                      activeRole === role
-                        ? "border-[#b9d5c4] bg-[#eef7f1] text-[#26724c]"
-                        : "border-[#e0e6e1] bg-white text-[#6c7972] hover:bg-[#f7f9f8]"
-                    }`}
-                  >
-                    {role}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Status filters */}
-            <div className="mt-3 flex flex-wrap gap-2">
-              {(
-                ["All", "Active", "On Leave", "Inactive"] as const
-              ).map((status) => (
-                <button
-                  key={status}
-                  onClick={() => setActiveStatus(status)}
-                  className={`rounded-xl px-3 py-1.5 text-[10px] font-semibold transition ${
-                    activeStatus === status
-                      ? "bg-[#173f2d] text-white"
-                      : "bg-white text-[#79857e] hover:bg-[#eef3ef]"
-                  }`}
-                >
-                  {status}
-                </button>
-              ))}
-            </div>
-
-            {/* Staff table */}
-            <div className="mt-4 overflow-hidden rounded-[22px] border border-[#e0e7e1] bg-white shadow-[0_10px_35px_rgba(20,55,38,0.025)]">
-              <div className="flex items-center justify-between border-b border-[#e7ece8] px-5 py-4">
-                <div>
-                  <p className="text-sm font-semibold text-[#25352c]">
-                    Team directory
-                  </p>
-
-                  <p className="mt-0.5 text-xs text-[#8a968f]">
-                    {filteredStaff.length} team members
-                  </p>
-                </div>
-
-                <button className="hidden items-center gap-2 rounded-xl border border-[#e0e6e1] px-3 py-2 text-xs font-semibold text-[#65736b] sm:flex">
-                  Latest joined
-                  <ChevronDown size={13} />
-                </button>
-              </div>
-
-              {/* Desktop */}
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full min-w-[1000px]">
-                  <thead>
-                    <tr className="border-b border-[#edf0ee] bg-[#fafcfb] text-left">
-                      <th className="px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#929c97]">
-                        Staff member
-                      </th>
-
-                      <th className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#929c97]">
-                        Role
-                      </th>
-
-                      <th className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#929c97]">
-                        Shift
-                      </th>
-
-                      <th className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#929c97]">
-                        Performance
-                      </th>
-
-                      <th className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#929c97]">
-                        Status
-                      </th>
-
-                      <th className="px-5 py-3" />
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {filteredStaff.map((member) => (
-                      <StaffRow
-                        key={member.id}
-                        member={member}
-                        onClick={() => setSelectedStaff(member)}
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Mobile */}
-              <div className="divide-y divide-[#edf0ee] md:hidden">
+              <tbody>
                 {filteredStaff.map((member) => (
-                  <button
+                  <StaffRow
                     key={member.id}
+                    member={member}
                     onClick={() => setSelectedStaff(member)}
-                    className="w-full p-4 text-left"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <Avatar initials={member.avatar} />
-
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-[#2c3c33]">
-                            {member.name}
-                          </p>
-
-                          <p className="mt-1 text-xs text-[#89958f]">
-                            {member.role}
-                          </p>
-                        </div>
-                      </div>
-
-                      <StatusBadge status={member.status} />
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between text-[10px] text-[#89958f]">
-                      <span>{member.shift}</span>
-
-                      <span>{member.hours}h</span>
-                    </div>
-                  </button>
+                  />
                 ))}
-              </div>
+              </tbody>
+            </table>
+          </div>
 
-              {filteredStaff.length === 0 && (
-                <div className="flex min-h-[260px] flex-col items-center justify-center px-5 text-center">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f1f5f2] text-[#819089]">
-                    <Search size={19} />
+          {/* Mobile */}
+          <div className="divide-y divide-[var(--border)] md:hidden">
+            {filteredStaff.map((member) => (
+              <button
+                key={member.id}
+                onClick={() => setSelectedStaff(member)}
+                className="w-full p-4 text-left transition-colors hover:bg-[var(--surface-hover)]"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar initials={member.avatar} />
+
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[var(--ink)]">
+                        {member.name}
+                      </p>
+
+                      <p className="mt-1 text-xs text-[var(--muted)]">
+                        {member.role}
+                      </p>
+                    </div>
                   </div>
 
-                  <p className="mt-4 text-sm font-semibold text-[#33433a]">
-                    No staff found
-                  </p>
-
-                  <p className="mt-1 max-w-[300px] text-xs text-[#8a958f]">
-                    Try changing your search or filters.
-                  </p>
+                  <StatusBadge status={member.status} />
                 </div>
-              )}
-            </div>
+
+                <div className="mt-3 flex items-center justify-between text-[10px] text-[var(--muted)]">
+                  <span>{member.shift}</span>
+                  <span>{member.hours}h</span>
+                </div>
+              </button>
+            ))}
           </div>
-        </section>
-      </div>
+
+          {filteredStaff.length === 0 && (
+            <div className="app-empty flex min-h-[260px] flex-col items-center justify-center px-5 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--surface-hover)] text-[var(--muted)]">
+                <Search size={19} />
+              </div>
+
+              <p className="mt-4 text-sm font-semibold text-[var(--ink)]">
+                No staff found
+              </p>
+
+              <p className="mt-1 max-w-[300px] text-xs text-[var(--muted)]">
+                Try changing your search or filters.
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* Staff drawer */}
       {selectedStaff && (
@@ -508,56 +486,6 @@ export default function StaffPage() {
 }
 
 /* ---------------------------------- */
-/* Icons used by sidebar */
-/* ---------------------------------- */
-
-function ShoppingBagIcon() {
-  return <BriefcaseBusiness size={16} />;
-}
-
-function ArrowIcon() {
-  return <ArrowUpRightIcon />;
-}
-
-function ArrowUpRightIcon() {
-  return <span>↗</span>;
-}
-
-/* ---------------------------------- */
-/* Sidebar */
-/* ---------------------------------- */
-
-function SidebarLink({
-  href,
-  icon: Icon,
-  label,
-  active = false,
-}: {
-  href: string;
-  icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
-  label: string;
-  active?: boolean;
-}) {
-  return (
-    <Link
-      href={href}
-      className={`flex h-10 items-center gap-3 rounded-xl px-3 text-sm transition ${
-        active
-          ? "bg-white text-[#173f2d] shadow-sm"
-          : "text-white/58 hover:bg-white/[0.06] hover:text-white"
-      }`}
-    >
-      <Icon
-        size={16}
-        strokeWidth={active ? 2.3 : 1.9}
-      />
-
-      <span className="font-medium">{label}</span>
-    </Link>
-  );
-}
-
-/* ---------------------------------- */
 /* Metric */
 /* ---------------------------------- */
 
@@ -573,22 +501,22 @@ function MetricCard({
   icon: React.ComponentType<{ size?: number }>;
 }) {
   return (
-    <div className="rounded-2xl border border-[#e1e8e2] bg-white p-4 sm:p-5">
+    <div className="app-card p-4 sm:p-5">
       <div className="flex items-center justify-between">
-        <p className="text-xs font-medium text-[#89958f]">
+        <p className="text-xs font-medium text-[var(--muted)]">
           {label}
         </p>
 
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eef7f1] text-[#28764f]">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
           <Icon size={15} />
         </div>
       </div>
 
-      <p className="mt-3 text-[25px] font-semibold tracking-[-0.04em] text-[#213128]">
+      <p className="mt-3 text-[25px] font-semibold tracking-[-0.04em] text-[var(--ink)]">
         {value}
       </p>
 
-      <p className="mt-1 text-[10px] text-[#929c97]">
+      <p className="mt-1 text-[10px] text-[var(--muted)]">
         {helper}
       </p>
     </div>
@@ -611,22 +539,22 @@ function SummaryCard({
   icon: React.ComponentType<{ size?: number }>;
 }) {
   return (
-    <div className="flex items-center justify-between rounded-2xl border border-[#e1e8e2] bg-white p-5">
+    <div className="app-card flex items-center justify-between p-5">
       <div>
-        <p className="text-xs font-medium text-[#89958f]">
+        <p className="text-xs font-medium text-[var(--muted)]">
           {label}
         </p>
 
-        <p className="mt-2 text-[25px] font-semibold tracking-[-0.04em] text-[#25352c]">
+        <p className="mt-2 text-[25px] font-semibold tracking-[-0.04em] text-[var(--ink)]">
           {value}
         </p>
 
-        <p className="mt-1 text-[10px] text-[#929c97]">
+        <p className="mt-1 text-[10px] text-[var(--muted)]">
           {helper}
         </p>
       </div>
 
-      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#eef7f1] text-[#28764f]">
+      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
         <Icon size={17} />
       </div>
     </div>
@@ -647,18 +575,18 @@ function StaffRow({
   return (
     <tr
       onClick={onClick}
-      className="cursor-pointer border-b border-[#edf0ee] transition last:border-b-0 hover:bg-[#fafcfb]"
+      className="cursor-pointer border-b border-[var(--border)] transition-colors last:border-b-0 hover:bg-[var(--surface-hover)]"
     >
       <td className="px-5 py-4">
         <div className="flex items-center gap-3">
           <Avatar initials={member.avatar} />
 
           <div>
-            <p className="text-xs font-semibold text-[#2c3c33]">
+            <p className="text-xs font-semibold text-[var(--ink)]">
               {member.name}
             </p>
 
-            <p className="mt-1 text-[10px] text-[#909b95]">
+            <p className="mt-1 text-[10px] text-[var(--muted)]">
               {member.id} • {member.branch}
             </p>
           </div>
@@ -666,23 +594,23 @@ function StaffRow({
       </td>
 
       <td className="px-4 py-4">
-        <span className="inline-flex rounded-lg bg-[#f1f5f2] px-2.5 py-1.5 text-[10px] font-semibold text-[#526158]">
+        <span className="inline-flex rounded-lg bg-[var(--surface-hover)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
           {member.role}
         </span>
       </td>
 
       <td className="px-4 py-4">
-        <p className="text-xs font-medium text-[#65736b]">
+        <p className="text-xs font-medium text-[var(--ink-secondary)]">
           {member.shift}
         </p>
       </td>
 
       <td className="px-4 py-4">
-        <p className="text-xs font-semibold text-[#3d4d44]">
+        <p className="text-xs font-semibold text-[var(--ink)]">
           {member.orders} orders
         </p>
 
-        <p className="mt-1 text-[10px] text-[#909b95]">
+        <p className="mt-1 text-[10px] text-[var(--muted)]">
           {member.hours} hours
         </p>
       </td>
@@ -697,7 +625,8 @@ function StaffRow({
             event.stopPropagation();
             onClick();
           }}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#89958f] hover:bg-[#f0f4f1]"
+          aria-label={`View ${member.name}`}
+          className="app-icon-button h-8 w-8"
         >
           <MoreHorizontal size={16} />
         </button>
@@ -712,7 +641,7 @@ function StaffRow({
 
 function Avatar({ initials }: { initials: string }) {
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7f1eb] text-xs font-bold text-[#28764f]">
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-xs font-bold text-[var(--accent)]">
       {initials}
     </div>
   );
@@ -732,19 +661,19 @@ function StatusBadge({
     { bg: string; text: string; dot: string }
   > = {
     Active: {
-      bg: "bg-[#eef8f2]",
-      text: "text-[#28764e]",
-      dot: "bg-[#2b9b65]",
+      bg: "bg-[var(--accent-soft)]",
+      text: "text-[var(--ok)]",
+      dot: "bg-[var(--ok)]",
     },
     Inactive: {
-      bg: "bg-[#f2f3f2]",
-      text: "text-[#7b8580]",
-      dot: "bg-[#9ca49f]",
+      bg: "bg-[var(--surface-hover)]",
+      text: "text-[var(--muted)]",
+      dot: "bg-[var(--muted)]",
     },
     "On Leave": {
-      bg: "bg-[#fff6e8]",
-      text: "text-[#9a690d]",
-      dot: "bg-[#d69b22]",
+      bg: "bg-[var(--warn)]/10",
+      text: "text-[var(--warn)]",
+      dot: "bg-[var(--warn)]",
     },
   };
 
@@ -754,10 +683,7 @@ function StatusBadge({
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[10px] font-semibold ${style.bg} ${style.text}`}
     >
-      <span
-        className={`h-1.5 w-1.5 rounded-full ${style.dot}`}
-      />
-
+      <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
       {status}
     </span>
   );
@@ -778,44 +704,45 @@ function StaffDrawer({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#10261b]/20 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="h-full w-full max-w-[440px] overflow-y-auto bg-white shadow-2xl"
+        className="h-full w-full max-w-[440px] overflow-y-auto border-l border-[var(--border)] bg-[var(--surface)] shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#e6ebe7] px-6 py-5">
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-5">
           <div>
-            <p className="text-xs font-medium text-[#89958f]">
+            <p className="text-xs font-medium text-[var(--muted)]">
               Staff profile
             </p>
 
-            <h2 className="mt-1 text-[25px] font-semibold tracking-[-0.04em] text-[#17251d]">
+            <h2 className="mt-1 text-[25px] font-semibold tracking-[-0.04em] text-[var(--ink)]">
               {member.name}
             </h2>
           </div>
 
           <button
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f3f6f4] text-[#66746c]"
+            aria-label="Close staff profile"
+            className="app-icon-button h-9 w-9"
           >
             <X size={17} />
           </button>
         </div>
 
         <div className="p-6">
-          <div className="flex items-center gap-4 rounded-2xl border border-[#e6ebe7] bg-[#fafcfb] p-4">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#dceee3] text-sm font-bold text-[#26724c]">
+          <div className="flex items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-sm font-bold text-[var(--accent)]">
               {member.avatar}
             </div>
 
             <div className="min-w-0">
-              <p className="text-base font-semibold text-[#2d3d34]">
+              <p className="text-base font-semibold text-[var(--ink)]">
                 {member.name}
               </p>
 
-              <p className="mt-1 text-xs text-[#89958f]">
+              <p className="mt-1 text-xs text-[var(--muted)]">
                 {member.role}
               </p>
 
@@ -830,7 +757,7 @@ function StaffDrawer({
             <DetailBox
               label="Orders"
               value={member.orders.toString()}
-              icon={ShoppingBagIcon}
+              icon={BriefcaseBusiness}
             />
 
             <DetailBox
@@ -854,7 +781,7 @@ function StaffDrawer({
 
           {/* Contact */}
           <div className="mt-6">
-            <p className="text-sm font-semibold text-[#2b3b32]">
+            <p className="text-sm font-semibold text-[var(--ink)]">
               Contact details
             </p>
 
@@ -875,28 +802,28 @@ function StaffDrawer({
 
           {/* Shift */}
           <div className="mt-6">
-            <p className="text-sm font-semibold text-[#2b3b32]">
+            <p className="text-sm font-semibold text-[var(--ink)]">
               Current shift
             </p>
 
-            <div className="mt-3 flex items-center justify-between rounded-2xl border border-[#e7ece9] bg-[#fafcfb] p-4">
+            <div className="mt-3 flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eef7f1] text-[#28764f]">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
                   <Clock3 size={15} />
                 </div>
 
                 <div>
-                  <p className="text-xs font-semibold text-[#3c4b43]">
+                  <p className="text-xs font-semibold text-[var(--ink)]">
                     {member.shift}
                   </p>
 
-                  <p className="mt-1 text-[10px] text-[#929c97]">
+                  <p className="mt-1 text-[10px] text-[var(--muted)]">
                     Main Branch
                   </p>
                 </div>
               </div>
 
-              <span className="rounded-full bg-[#eef8f2] px-2.5 py-1 text-[9px] font-semibold text-[#28764e]">
+              <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[9px] font-semibold text-[var(--ok)]">
                 Scheduled
               </span>
             </div>
@@ -904,12 +831,12 @@ function StaffDrawer({
 
           {/* Actions */}
           <div className="mt-7 grid grid-cols-2 gap-2">
-            <button className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#173f2d] text-xs font-semibold text-white transition hover:bg-[#123524]">
+            <button className="app-button app-button-primary h-11 gap-2 text-xs">
               <Pencil size={14} />
               Edit staff
             </button>
 
-            <button className="flex h-11 items-center justify-center gap-2 rounded-xl border border-[#dfe6e1] bg-white text-xs font-semibold text-[#59675f]">
+            <button className="app-button app-button-secondary h-11 gap-2 text-xs">
               <ShieldCheck size={14} />
               Permissions
             </button>
@@ -917,7 +844,7 @@ function StaffDrawer({
 
           <button
             onClick={onDelete}
-            className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#f0d8d2] text-xs font-semibold text-[#b85d48] transition hover:bg-[#fff5f2]"
+            className="app-button app-button-danger mt-3 h-10 w-full gap-2 text-xs"
           >
             <Trash2 size={14} />
             Remove staff member
@@ -942,8 +869,8 @@ function DetailBox({
   icon: React.ComponentType<{ size?: number }>;
 }) {
   return (
-    <div className="rounded-xl border border-[#e7ece9] bg-[#fafcfb] p-3">
-      <div className="flex items-center gap-2 text-[#8a958f]">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+      <div className="flex items-center gap-2 text-[var(--muted)]">
         <Icon size={13} />
 
         <span className="text-[10px] font-medium">
@@ -951,7 +878,7 @@ function DetailBox({
         </span>
       </div>
 
-      <p className="mt-2 truncate text-sm font-semibold text-[#34443b]">
+      <p className="mt-2 truncate text-sm font-semibold text-[var(--ink)]">
         {value}
       </p>
     </div>
@@ -972,17 +899,17 @@ function ContactRow({
   value: string;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-[#edf0ee] p-3">
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eef7f1] text-[#28764f]">
+    <div className="flex items-center gap-3 rounded-xl border border-[var(--border)] p-3">
+      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
         <Icon size={14} />
       </div>
 
       <div className="min-w-0">
-        <p className="text-[9px] font-semibold uppercase tracking-[0.1em] text-[#9aa39e]">
+        <p className="text-[9px] font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
           {label}
         </p>
 
-        <p className="mt-1 truncate text-xs font-medium text-[#526158]">
+        <p className="mt-1 truncate text-xs font-medium text-[var(--ink-secondary)]">
           {value}
         </p>
       </div>
@@ -1042,27 +969,28 @@ function AddStaffModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#10261b]/25 px-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 px-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[500px] rounded-[24px] border border-[#e0e7e1] bg-white shadow-2xl"
+        className="w-full max-w-[500px] rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#e6ebe7] px-6 py-5">
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-5">
           <div>
-            <p className="text-xs font-medium text-[#89958f]">
+            <p className="text-xs font-medium text-[var(--muted)]">
               Team management
             </p>
 
-            <h2 className="mt-1 text-[24px] font-semibold tracking-[-0.04em] text-[#17251d]">
+            <h2 className="mt-1 text-[24px] font-semibold tracking-[-0.04em] text-[var(--ink)]">
               Add staff member
             </h2>
           </div>
 
           <button
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f3f6f4] text-[#66746c]"
+            aria-label="Close add staff modal"
+            className="app-icon-button h-9 w-9"
           >
             <X size={17} />
           </button>
@@ -1095,8 +1023,8 @@ function AddStaffModal({
               />
             </div>
 
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-[#536158]">
+            <label className="app-field block">
+              <span className="app-label mb-1.5 block text-xs font-semibold">
                 Role
               </span>
 
@@ -1105,7 +1033,7 @@ function AddStaffModal({
                 onChange={(event) =>
                   setRole(event.target.value as StaffRole)
                 }
-                className="h-11 w-full rounded-xl border border-[#dfe6e1] bg-[#fafcfb] px-3.5 text-sm text-[#26362d] outline-none"
+                className="app-control h-11 w-full rounded-xl px-3.5 text-sm"
               >
                 {roles
                   .filter((item) => item !== "All Roles")
@@ -1129,14 +1057,14 @@ function AddStaffModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-11 flex-1 items-center justify-center rounded-xl border border-[#dfe6e1] bg-white text-xs font-semibold text-[#59675f]"
+              className="app-button app-button-secondary h-11 flex-1 text-xs"
             >
               Cancel
             </button>
 
             <button
               type="submit"
-              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#173f2d] text-xs font-semibold text-white transition hover:bg-[#123524]"
+              className="app-button app-button-primary h-11 flex-1 gap-2 text-xs"
             >
               <UserPlus size={14} />
               Add staff
@@ -1166,8 +1094,8 @@ function Field({
   required?: boolean;
 }) {
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-xs font-semibold text-[#536158]">
+    <label className="app-field block">
+      <span className="app-label mb-1.5 block text-xs font-semibold">
         {label}
       </span>
 
@@ -1176,7 +1104,7 @@ function Field({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="h-11 w-full rounded-xl border border-[#dfe6e1] bg-[#fafcfb] px-3.5 text-sm text-[#26362d] outline-none transition placeholder:text-[#a0aaa4] focus:border-[#9ec4ad] focus:bg-white"
+        className="app-control h-11 w-full rounded-xl px-3.5 text-sm"
       />
     </label>
   );

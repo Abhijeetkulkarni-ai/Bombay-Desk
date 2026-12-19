@@ -29,6 +29,39 @@ type Toast = {
   message: string;
 };
 
+export type PrintAgentStatus =
+  | "checking"
+  | "connected"
+  | "no_printer"
+  | "disconnected";
+
+type PrintAgentPrinter = {
+  name: string;
+  status?: string;
+  isDefault?: boolean;
+};
+
+type PrintAgent = {
+  id: string;
+  name: string;
+  deviceId?: string;
+  platform?: string;
+  restaurantId?: string;
+  branchId?: string | null;
+  connected: boolean;
+  printerCount: number;
+  printers?: PrintAgentPrinter[];
+};
+
+type PrintAgentCheck = {
+  status: Exclude<PrintAgentStatus, "checking">;
+  agentName: string | null;
+  printerName: string | null;
+  printerCount: number;
+};
+
+const PRINT_AGENT_POLL_INTERVAL = 4000;
+
 async function getAuthToken() {
   const {
     data: { session },
@@ -81,6 +114,83 @@ async function kitchenFetch<T>(
   return data as T;
 }
 
+function isPrinterUsable(printer: PrintAgentPrinter) {
+  const name = String(printer.name ?? "").trim();
+
+  if (!name) return false;
+
+  const status = String(printer.status ?? "")
+    .trim()
+    .toLowerCase();
+
+  if (
+    status === "" ||
+    status === "0" ||
+    status === "online" ||
+    status === "ready" ||
+    status === "idle"
+  ) {
+    return true;
+  }
+
+  if (
+    status === "offline" ||
+    status === "error" ||
+    status === "unknown" ||
+    status === "paused"
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+async function getPrintAgentStatus(branchId: string): Promise<PrintAgentCheck> {
+  const data = await kitchenFetch<{
+    success: true;
+    agents: PrintAgent[];
+  }>(`/print/agents?branchId=${encodeURIComponent(branchId)}`);
+
+  const agents = Array.isArray(data.agents) ? data.agents : [];
+
+  const connectedAgent = agents.find((agent) => agent.connected === true);
+
+  if (!connectedAgent) {
+    return {
+      status: "disconnected",
+      agentName: null,
+      printerName: null,
+      printerCount: 0,
+    };
+  }
+
+  const printers = Array.isArray(connectedAgent.printers)
+    ? connectedAgent.printers
+    : [];
+
+  const usablePrinters = printers.filter(isPrinterUsable);
+
+  const selectedPrinter =
+    usablePrinters.find((printer) => printer.isDefault === true) ??
+    usablePrinters[0];
+
+  if (!selectedPrinter) {
+    return {
+      status: "no_printer",
+      agentName: connectedAgent.name ?? "Print Agent",
+      printerName: null,
+      printerCount: 0,
+    };
+  }
+
+  return {
+    status: "connected",
+    agentName: connectedAgent.name ?? "Print Agent",
+    printerName: selectedPrinter.name,
+    printerCount: usablePrinters.length,
+  };
+}
+
 function mapOrderToKitchenOrder(order: ApiOrder): KitchenOrder {
   const typeMap = {
     dine_in: "Dine-in",
@@ -122,7 +232,10 @@ function mapOrderToKitchenOrder(order: ApiOrder): KitchenOrder {
       id: index + 1,
       name: item.item_name,
       quantity: Number(item.quantity),
-      note: item.notes ?? undefined,
+      note:
+        item.notes?.trim() ||
+        (index === 0 ? order.notes?.trim() : "") ||
+        undefined,
       done: status === "ready" || status === "served",
     })),
   };
@@ -139,10 +252,7 @@ async function getKitchenPrintSettings(
   return data.settings;
 }
 
-async function getKOT(
-  orderId: string,
-  branchId: string,
-): Promise<KOTPayload> {
+async function getKOT(orderId: string, branchId: string): Promise<KOTPayload> {
   const data = await kitchenFetch<{
     success: true;
     kot: KOTPayload;
@@ -160,16 +270,14 @@ async function sendKOTToPrintAgent(
   branchId: string,
   settings: Pick<KOTPrintSettings, "kot_copies">,
 ) {
-  const copies = Math.min(
-    3,
-    Math.max(1, Number(settings.kot_copies) || 1),
-  );
+  const copies = Math.min(3, Math.max(1, Number(settings.kot_copies) || 1));
 
   const data = await kitchenFetch<{
     success: true;
     jobId?: string;
     job_id?: string;
     status?: string;
+    message?: string;
   }>("/print/kot", {
     method: "POST",
     body: JSON.stringify({
@@ -190,7 +298,10 @@ async function sendKOTToPrintAgent(
     }),
   });
 
-  console.info("[KOT Print Agent] job queued", data.jobId ?? data.job_id);
+  console.info(
+    "[KOT Print Agent] Job sent to agent",
+    data.jobId ?? data.job_id,
+  );
 
   return data;
 }
@@ -199,20 +310,36 @@ export function useKitchen() {
   const [orders, setOrders] = useState<KitchenOrder[]>([]);
   const [apiOrders, setApiOrders] = useState<ApiOrder[]>([]);
 
-  const [activeStatus, setActiveStatus] = useState<
-    KitchenStatus | "all"
-  >("all");
-
-  const [search, setSearch] = useState("");
-  const [selectedOrder, setSelectedOrder] =
-    useState<KitchenOrder | null>(null);
-
-  const [activeBranchId, setActiveBranchId] = useState<string | null>(
-    null,
+  const [activeStatus, setActiveStatus] = useState<KitchenStatus | "all">(
+    "all",
   );
 
-  const [kotSettings, setKotSettings] =
-    useState<KOTPrintSettings | null>(null);
+  const [search, setSearch] = useState("");
+  const [selectedOrder, setSelectedOrder] = useState<KitchenOrder | null>(null);
+
+  const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
+
+  const [kotSettings, setKotSettings] = useState<KOTPrintSettings | null>(null);
+  const [kotPreview, setKotPreview] = useState<KOTPayload | null>(null);
+
+  const [kotPrintState, setKotPrintState] = useState<
+    "idle" | "loading" | "sending" | "sent" | "unavailable" | "error"
+  >("idle");
+
+  const [kotPrintError, setKotPrintError] = useState<string | null>(null);
+
+  // Print Agent connection state
+  const [printAgentStatus, setPrintAgentStatus] =
+    useState<PrintAgentStatus>("checking");
+
+  const [printAgentName, setPrintAgentName] = useState<string | null>(null);
+  const [printAgentPrinterName, setPrintAgentPrinterName] = useState<
+    string | null
+  >(null);
+
+  const [printAgentPrinterCount, setPrintAgentPrinterCount] = useState(0);
+
+  const printAgentCheckInFlightRef = useRef(false);
 
   const [soundEnabled, setSoundEnabled] = useState(true);
   const soundEnabledRef = useRef(true);
@@ -225,15 +352,10 @@ export function useKitchen() {
   const kitchenSocketShouldReconnectRef = useRef(true);
 
   const knownOrderIdsRef = useRef<Set<string> | null>(null);
-  const kitchenNotificationAudioRef = useRef<HTMLAudioElement | null>(
-    null,
-  );
+  const kitchenNotificationAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioUnlockedRef = useRef(false);
 
-  function showToast(
-    message: string,
-    type: Toast["type"] = "info",
-  ) {
+  function showToast(message: string, type: Toast["type"] = "info") {
     setToast({ type, message });
 
     if (toastTimerRef.current !== null) {
@@ -261,9 +383,7 @@ export function useKitchen() {
 
   useEffect(() => {
     const resolveBranch = () => {
-      setActiveBranchId(
-        window.localStorage.getItem("active_branch_id"),
-      );
+      setActiveBranchId(window.localStorage.getItem("active_branch_id"));
     };
 
     const handleBranchChange = (event: Event) => {
@@ -277,6 +397,9 @@ export function useKitchen() {
 
       setActiveBranchId(branchId);
       setKotSettings(null);
+      setKotPreview(null);
+      setKotPrintState("idle");
+      setKotPrintError(null);
       knownOrderIdsRef.current = null;
     };
 
@@ -290,6 +413,117 @@ export function useKitchen() {
       window.removeEventListener("storage", resolveBranch);
     };
   }, []);
+
+  // ---------------------------------------------------------
+  // Print Agent status and automatic polling
+  // ---------------------------------------------------------
+
+  async function refreshPrintAgentStatus() {
+    if (!activeBranchId) {
+      setPrintAgentStatus("disconnected");
+      setPrintAgentName(null);
+      setPrintAgentPrinterName(null);
+      setPrintAgentPrinterCount(0);
+
+      return {
+        status: "disconnected",
+        agentName: null,
+        printerName: null,
+        printerCount: 0,
+      } satisfies PrintAgentCheck;
+    }
+
+    if (printAgentCheckInFlightRef.current) {
+      return null;
+    }
+
+    printAgentCheckInFlightRef.current = true;
+
+    try {
+      const result = await getPrintAgentStatus(activeBranchId);
+
+      setPrintAgentStatus(result.status);
+      setPrintAgentName(result.agentName);
+      setPrintAgentPrinterName(result.printerName);
+      setPrintAgentPrinterCount(result.printerCount);
+
+      return result;
+    } catch (error) {
+      console.error("[Print Agent] Status check failed:", error);
+
+      setPrintAgentStatus("disconnected");
+      setPrintAgentName(null);
+      setPrintAgentPrinterName(null);
+      setPrintAgentPrinterCount(0);
+
+      return {
+        status: "disconnected",
+        agentName: null,
+        printerName: null,
+        printerCount: 0,
+      } satisfies PrintAgentCheck;
+    } finally {
+      printAgentCheckInFlightRef.current = false;
+    }
+  }
+
+  useEffect(() => {
+    if (!activeBranchId) {
+      setPrintAgentStatus("disconnected");
+      setPrintAgentName(null);
+      setPrintAgentPrinterName(null);
+      setPrintAgentPrinterCount(0);
+      return;
+    }
+
+    let cancelled = false;
+    let checking = false;
+
+    setPrintAgentStatus("checking");
+    setPrintAgentName(null);
+    setPrintAgentPrinterName(null);
+    setPrintAgentPrinterCount(0);
+
+    const checkConnection = async () => {
+      if (cancelled || checking) return;
+
+      checking = true;
+
+      try {
+        const result = await getPrintAgentStatus(activeBranchId);
+
+        if (cancelled) return;
+
+        setPrintAgentStatus(result.status);
+        setPrintAgentName(result.agentName);
+        setPrintAgentPrinterName(result.printerName);
+        setPrintAgentPrinterCount(result.printerCount);
+      } catch (error) {
+        if (cancelled) return;
+
+        console.warn("[Print Agent] Connection check failed:", error);
+
+        setPrintAgentStatus("disconnected");
+        setPrintAgentName(null);
+        setPrintAgentPrinterName(null);
+        setPrintAgentPrinterCount(0);
+      } finally {
+        checking = false;
+      }
+    };
+
+    void checkConnection();
+
+    const interval = window.setInterval(
+      () => void checkConnection(),
+      PRINT_AGENT_POLL_INTERVAL,
+    );
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [activeBranchId]);
 
   // ---------------------------------------------------------
   // KOT settings
@@ -319,7 +553,6 @@ export function useKitchen() {
           "error",
         );
 
-        // Never auto-print when settings cannot be loaded.
         setKotSettings({
           branch_id: activeBranchId,
           auto_print_kot: false,
@@ -342,9 +575,7 @@ export function useKitchen() {
     if (typeof window === "undefined") return null;
 
     if (!kitchenNotificationAudioRef.current) {
-      const audio = new Audio(
-        "/sounds/kitchen-new-order-notification.mp3",
-      );
+      const audio = new Audio("/sounds/kitchen-new-order-notification.mp3");
 
       audio.preload = "auto";
       audio.volume = 1;
@@ -399,10 +630,7 @@ export function useKitchen() {
     soundEnabledRef.current = next;
     setSoundEnabled(next);
 
-    window.localStorage.setItem(
-      "kitchen_sound_enabled",
-      String(next),
-    );
+    window.localStorage.setItem("kitchen_sound_enabled", String(next));
 
     if (!next) {
       const audio = kitchenNotificationAudioRef.current;
@@ -419,9 +647,7 @@ export function useKitchen() {
   }
 
   useEffect(() => {
-    const stored = window.localStorage.getItem(
-      "kitchen_sound_enabled",
-    );
+    const stored = window.localStorage.getItem("kitchen_sound_enabled");
 
     const enabled = stored !== "false";
 
@@ -448,15 +674,9 @@ export function useKitchen() {
     });
 
     return () => {
-      window.removeEventListener(
-        "pointerdown",
-        unlockFromUserGesture,
-      );
+      window.removeEventListener("pointerdown", unlockFromUserGesture);
 
-      window.removeEventListener(
-        "keydown",
-        unlockFromUserGesture,
-      );
+      window.removeEventListener("keydown", unlockFromUserGesture);
     };
   }, []);
 
@@ -476,9 +696,7 @@ export function useKitchen() {
     setApiOrders(filtered);
     setOrders(filtered.map(mapOrderToKitchenOrder));
 
-    knownOrderIdsRef.current = new Set(
-      filtered.map((order) => order.id),
-    );
+    knownOrderIdsRef.current = new Set(filtered.map((order) => order.id));
 
     setSelectedOrder((current) => {
       if (!current) return null;
@@ -486,8 +704,7 @@ export function useKitchen() {
       return (
         filtered
           .map(mapOrderToKitchenOrder)
-          .find((order) => order.backendId === current.backendId) ??
-        null
+          .find((order) => order.backendId === current.backendId) ?? null
       );
     });
   }
@@ -501,9 +718,7 @@ export function useKitchen() {
       kitchenSocketShouldReconnectRef.current = false;
 
       if (kitchenSocketReconnectTimerRef.current !== null) {
-        window.clearTimeout(
-          kitchenSocketReconnectTimerRef.current,
-        );
+        window.clearTimeout(kitchenSocketReconnectTimerRef.current);
 
         kitchenSocketReconnectTimerRef.current = null;
       }
@@ -524,10 +739,7 @@ export function useKitchen() {
     kitchenSocketShouldReconnectRef.current = true;
 
     const connect = async () => {
-      if (
-        disposed ||
-        !kitchenSocketShouldReconnectRef.current
-      ) {
+      if (disposed || !kitchenSocketShouldReconnectRef.current) {
         return;
       }
 
@@ -547,6 +759,7 @@ export function useKitchen() {
         });
 
         const socketUrl = `${WS_URL}/kitchen/ws?${params.toString()}`;
+
         const socket = new WebSocket(socketUrl);
 
         kitchenSocketRef.current = socket;
@@ -563,10 +776,7 @@ export function useKitchen() {
           try {
             const message = JSON.parse(event.data);
 
-            if (
-              message.branch_id &&
-              message.branch_id !== activeBranchId
-            ) {
+            if (message.branch_id && message.branch_id !== activeBranchId) {
               return;
             }
 
@@ -585,6 +795,7 @@ export function useKitchen() {
               if (!message.order) return;
 
               const updatedOrder = message.order as ApiOrder;
+
               const mapped = mapOrderToKitchenOrder(updatedOrder);
 
               setApiOrders((current) => {
@@ -594,9 +805,7 @@ export function useKitchen() {
 
                 return exists
                   ? current.map((order) =>
-                      order.id === updatedOrder.id
-                        ? updatedOrder
-                        : order,
+                      order.id === updatedOrder.id ? updatedOrder : order,
                     )
                   : [...current, updatedOrder];
               });
@@ -608,17 +817,13 @@ export function useKitchen() {
 
                 return exists
                   ? current.map((order) =>
-                      order.backendId === updatedOrder.id
-                        ? mapped
-                        : order,
+                      order.backendId === updatedOrder.id ? mapped : order,
                     )
                   : [...current, mapped];
               });
 
               setSelectedOrder((current) =>
-                current?.backendId === updatedOrder.id
-                  ? mapped
-                  : current,
+                current?.backendId === updatedOrder.id ? mapped : current,
               );
 
               return;
@@ -626,10 +831,7 @@ export function useKitchen() {
 
             if (message.type === "response") {
               if (message.error || message.success === false) {
-                showToast(
-                  message.message ?? "Kitchen action failed.",
-                  "error",
-                );
+                showToast(message.message ?? "Kitchen action failed.", "error");
               }
 
               return;
@@ -643,14 +845,12 @@ export function useKitchen() {
               "order.cancelled",
             ];
 
-            if (
-              !message.order ||
-              !supportedEvents.includes(message.type)
-            ) {
+            if (!message.order || !supportedEvents.includes(message.type)) {
               return;
             }
 
             const incomingOrder = message.order as ApiOrder;
+
             const mappedOrder = mapOrderToKitchenOrder(incomingOrder);
 
             const cancelled = message.type === "order.cancelled";
@@ -661,16 +861,12 @@ export function useKitchen() {
               );
 
               if (cancelled) {
-                return current.filter(
-                  (order) => order.id !== incomingOrder.id,
-                );
+                return current.filter((order) => order.id !== incomingOrder.id);
               }
 
               return exists
                 ? current.map((order) =>
-                    order.id === incomingOrder.id
-                      ? incomingOrder
-                      : order,
+                    order.id === incomingOrder.id ? incomingOrder : order,
                   )
                 : [...current, incomingOrder];
             });
@@ -688,9 +884,7 @@ export function useKitchen() {
 
               return exists
                 ? current.map((order) =>
-                    order.backendId === incomingOrder.id
-                      ? mappedOrder
-                      : order,
+                    order.backendId === incomingOrder.id ? mappedOrder : order,
                   )
                 : [...current, mappedOrder];
             });
@@ -705,6 +899,7 @@ export function useKitchen() {
 
             if (message.type === "order.confirmed") {
               knownOrderIdsRef.current?.add(incomingOrder.id);
+
               playNewOrderSound();
             }
           } catch (error) {
@@ -727,29 +922,21 @@ export function useKitchen() {
             kitchenSocketRef.current = null;
           }
 
-          if (
-            disposed ||
-            !kitchenSocketShouldReconnectRef.current
-          ) {
+          if (disposed || !kitchenSocketShouldReconnectRef.current) {
             return;
           }
 
-          kitchenSocketReconnectTimerRef.current =
-            window.setTimeout(() => {
-              void connect();
-            }, 3000);
+          kitchenSocketReconnectTimerRef.current = window.setTimeout(() => {
+            void connect();
+          }, 3000);
         };
       } catch (error) {
         console.error("[Kitchen WS] failed to connect:", error);
 
-        if (
-          !disposed &&
-          kitchenSocketShouldReconnectRef.current
-        ) {
-          kitchenSocketReconnectTimerRef.current =
-            window.setTimeout(() => {
-              void connect();
-            }, 3000);
+        if (!disposed && kitchenSocketShouldReconnectRef.current) {
+          kitchenSocketReconnectTimerRef.current = window.setTimeout(() => {
+            void connect();
+          }, 3000);
         }
       }
     };
@@ -786,16 +973,63 @@ export function useKitchen() {
   }
 
   // ---------------------------------------------------------
+  // KOT preview controls
+  // ---------------------------------------------------------
+
+  function closeKOTPreview() {
+    setKotPreview(null);
+    setKotPrintError(null);
+    setKotPrintState("idle");
+  }
+
+  // ---------------------------------------------------------
   // KOT printing
   // ---------------------------------------------------------
 
   async function handlePrintKOT(order: KitchenOrder) {
+    if (!activeBranchId) {
+      setKotPrintState("error");
+      setKotPrintError("No active branch selected.");
+
+      showToast("No active branch selected.", "error");
+
+      return;
+    }
+
+    let kot: KOTPayload | null = null;
+
+    setKotPrintState("loading");
+    setKotPrintError(null);
+    setKotPreview(null);
+
     try {
-      if (!activeBranchId) {
-        throw new Error("No active branch selected.");
+      // Fetch the KOT first. Never use a print job to test connectivity.
+      kot = await getKOT(order.backendId, activeBranchId);
+
+      // Always perform a fresh check before sending.
+      const agent = await getPrintAgentStatus(activeBranchId);
+
+      setPrintAgentStatus(agent.status);
+      setPrintAgentName(agent.agentName);
+      setPrintAgentPrinterName(agent.printerName);
+      setPrintAgentPrinterCount(agent.printerCount);
+
+      if (agent.status !== "connected") {
+        setKotPreview(kot);
+        setKotPrintState("unavailable");
+
+        const message =
+          agent.status === "no_printer"
+            ? "Print Agent is connected, but no usable printer is available. KOT preview is ready."
+            : "Print Agent is offline. KOT preview is ready.";
+
+        setKotPrintError(message);
+        showToast(message, "info");
+
+        return;
       }
 
-      const kot = await getKOT(order.backendId, activeBranchId);
+      setKotPrintState("sending");
 
       await sendKOTToPrintAgent(
         kot,
@@ -803,14 +1037,64 @@ export function useKitchen() {
         kotSettings ?? { kot_copies: 1 },
       );
 
-      showToast(`${order.id} KOT sent to kitchen printer.`, "success");
+      setKotPrintState("sent");
+      setKotPrintError(null);
+
+      showToast(`${order.id} KOT sent to Print Agent.`, "success");
     } catch (error) {
       console.error("KOT print failed:", error);
 
-      showToast(
-        error instanceof Error ? error.message : "KOT print failed.",
-        "error",
-      );
+      const message =
+        error instanceof Error ? error.message : "KOT print failed.";
+
+      if (!kot) {
+        setKotPrintState("error");
+        setKotPrintError(message);
+        showToast(message, "error");
+        return;
+      }
+
+      // Recheck the agent after a failed print request.
+      let agent: PrintAgentCheck;
+
+      try {
+        agent = await getPrintAgentStatus(activeBranchId);
+
+        setPrintAgentStatus(agent.status);
+        setPrintAgentName(agent.agentName);
+        setPrintAgentPrinterName(agent.printerName);
+        setPrintAgentPrinterCount(agent.printerCount);
+      } catch {
+        agent = {
+          status: "disconnected",
+          agentName: null,
+          printerName: null,
+          printerCount: 0,
+        };
+
+        setPrintAgentStatus("disconnected");
+        setPrintAgentName(null);
+        setPrintAgentPrinterName(null);
+        setPrintAgentPrinterCount(0);
+      }
+
+      if (agent.status !== "connected") {
+        setKotPreview(kot);
+        setKotPrintState("unavailable");
+
+        const previewMessage =
+          "Print Agent is unavailable. KOT preview is ready.";
+
+        setKotPrintError(previewMessage);
+        showToast(previewMessage, "info");
+        return;
+      }
+
+      // Agent remains connected: show the actual printing error.
+      setKotPreview(null);
+      setKotPrintState("error");
+      setKotPrintError(message);
+      showToast(message, "error");
     }
   }
 
@@ -820,24 +1104,30 @@ export function useKitchen() {
 
   function updateStatus(id: string, status: KitchenStatus) {
     const order = orders.find((item) => item.id === id);
+
     if (!order) return;
+
+    // Kitchen staff can only move New -> Preparing -> Ready.
+    // Serving and closing orders remain waiter/cashier actions.
+    const isAllowedTransition =
+      (order.status === "new" && status === "preparing") ||
+      (order.status === "preparing" && status === "ready");
+
+    if (!isAllowedTransition) {
+      return;
+    }
 
     const previousOrders = orders;
     const previousSelectedOrder = selectedOrder;
 
-    const updatedOrder = {
+    const updatedOrder: KitchenOrder = {
       ...order,
       status,
-      startedAt:
-        status === "preparing"
-          ? Date.now()
-          : order.startedAt,
+      startedAt: status === "preparing" ? Date.now() : order.startedAt,
     };
 
     setOrders((current) =>
-      current.map((item) =>
-        item.id === id ? updatedOrder : item,
-      ),
+      current.map((item) => (item.id === id ? updatedOrder : item)),
     );
 
     setSelectedOrder((current) =>
@@ -845,23 +1135,11 @@ export function useKitchen() {
     );
 
     try {
-      if (status === "preparing" || status === "ready") {
-        sendKitchenCommand({
-          type: "kitchen.status",
-          order_id: order.backendId,
-          status,
-        });
-      } else if (status === "served") {
-        sendKitchenCommand({
-          type: "kitchen.serve",
-          order_id: order.backendId,
-        });
-      } else {
-        sendKitchenCommand({
-          type: "kitchen.confirm",
-          order_id: order.backendId,
-        });
-      }
+      sendKitchenCommand({
+        type: "kitchen.status",
+        order_id: order.backendId,
+        status,
+      });
     } catch (error) {
       setOrders(previousOrders);
       setSelectedOrder(previousSelectedOrder);
@@ -882,32 +1160,22 @@ export function useKitchen() {
   function toggleItem(orderId: string, itemId: number) {
     const order = orders.find((item) => item.id === orderId);
 
-    if (
-      !order ||
-      order.status === "ready" ||
-      order.status === "served"
-    ) {
+    if (!order || order.status === "ready" || order.status === "served") {
       return;
     }
 
     const nextItems = order.items.map((item) =>
-      item.id === itemId
-        ? { ...item, done: !item.done }
-        : item,
+      item.id === itemId ? { ...item, done: !item.done } : item,
     );
 
     setOrders((current) =>
       current.map((item) =>
-        item.id === orderId
-          ? { ...item, items: nextItems }
-          : item,
+        item.id === orderId ? { ...item, items: nextItems } : item,
       ),
     );
 
     setSelectedOrder((current) =>
-      current?.id === orderId
-        ? { ...current, items: nextItems }
-        : current,
+      current?.id === orderId ? { ...current, items: nextItems } : current,
     );
   }
 
@@ -920,17 +1188,14 @@ export function useKitchen() {
 
     return orders.filter((order) => {
       const matchesStatus =
-        activeStatus === "all" ||
-        order.status === activeStatus;
+        activeStatus === "all" || order.status === activeStatus;
 
       const matchesSearch =
         !query ||
         order.id.toLowerCase().includes(query) ||
         order.customer.toLowerCase().includes(query) ||
         order.table.toLowerCase().includes(query) ||
-        order.items.some((item) =>
-          item.name.toLowerCase().includes(query),
-        );
+        order.items.some((item) => item.name.toLowerCase().includes(query));
 
       return matchesStatus && matchesSearch;
     });
@@ -940,21 +1205,15 @@ export function useKitchen() {
     () => ({
       all: orders.length,
       new: orders.filter((order) => order.status === "new").length,
-      preparing: orders.filter(
-        (order) => order.status === "preparing",
-      ).length,
+      preparing: orders.filter((order) => order.status === "preparing").length,
       ready: orders.filter((order) => order.status === "ready").length,
-      served: orders.filter(
-        (order) => order.status === "served",
-      ).length,
+      served: orders.filter((order) => order.status === "served").length,
     }),
     [orders],
   );
 
   const urgentCount = orders.filter(
-    (order) =>
-      order.priority === "Urgent" &&
-      order.status !== "served",
+    (order) => order.priority === "Urgent" && order.status !== "served",
   ).length;
 
   // ---------------------------------------------------------
@@ -964,9 +1223,12 @@ export function useKitchen() {
   const averagePrepTime = useMemo(() => {
     const prepTimes = apiOrders
       .map((order) => {
-        if (!order.preparing_at || !order.ready_at) return null;
+        if (!order.preparing_at || !order.ready_at) {
+          return null;
+        }
 
         const started = new Date(order.preparing_at).getTime();
+
         const ready = new Date(order.ready_at).getTime();
 
         if (!Number.isFinite(started) || !Number.isFinite(ready)) {
@@ -980,22 +1242,20 @@ export function useKitchen() {
     if (!prepTimes.length) return 0;
 
     return Math.round(
-      prepTimes.reduce((sum, value) => sum + value, 0) /
-        prepTimes.length,
+      prepTimes.reduce((sum, value) => sum + value, 0) / prepTimes.length,
     );
   }, [apiOrders]);
 
   const onTimePercentage = useMemo(() => {
     const completedOrders = apiOrders.filter(
-      (order) =>
-        Boolean(order.preparing_at) &&
-        Boolean(order.ready_at),
+      (order) => Boolean(order.preparing_at) && Boolean(order.ready_at),
     );
 
     if (!completedOrders.length) return 0;
 
     const onTimeOrders = completedOrders.filter((order) => {
       const started = new Date(order.preparing_at!).getTime();
+
       const ready = new Date(order.ready_at!).getTime();
 
       if (!Number.isFinite(started) || !Number.isFinite(ready)) {
@@ -1005,9 +1265,7 @@ export function useKitchen() {
       return (ready - started) / 60000 <= 20;
     });
 
-    return Math.round(
-      (onTimeOrders.length / completedOrders.length) * 100,
-    );
+    return Math.round((onTimeOrders.length / completedOrders.length) * 100);
   }, [apiOrders]);
 
   // ---------------------------------------------------------
@@ -1055,6 +1313,19 @@ export function useKitchen() {
     updateStatus,
     toggleItem,
     handlePrintKOT,
+
+    // KOT preview and print state
+    kotPreview,
+    kotPrintState,
+    kotPrintError,
+    closeKOTPreview,
+
+    // Print Agent connection state
+    printAgentStatus,
+    printAgentName,
+    printAgentPrinterName,
+    printAgentPrinterCount,
+    refreshPrintAgentStatus,
 
     counts,
     newCount: counts.new,

@@ -34,10 +34,34 @@ export type POSMenuItem = {
 
 export type POSData = {
   success?: boolean;
-  restaurant: { id: string; name: string; currency?: string };
-  branch: { id: string; restaurant_id: string; name: string; code: string; is_active: boolean };
+
+  restaurant: {
+    id: string;
+    name: string;
+    currency?: string;
+  };
+
+  branch: {
+    id: string;
+    restaurant_id: string;
+    name: string;
+    code: string;
+    is_active: boolean;
+
+    // Branch address details
+    address?: string | null;
+    city?: string | null;
+    state?: string | null;
+    pincode?: string | number | null;
+    phone?: string | null;
+  };
+
   tables: POSTable[];
-  menu: { categories: POSCategory[]; items: POSMenuItem[] };
+
+  menu: {
+    categories: POSCategory[];
+    items: POSMenuItem[];
+  };
 };
 
 export type CartItem = {

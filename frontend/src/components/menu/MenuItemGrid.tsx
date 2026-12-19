@@ -1,6 +1,7 @@
 
 "use client";
-import { memo, useMemo, useCallback } from "react";
+
+import { memo, useMemo } from "react";
 import { Plus, Utensils } from "lucide-react";
 import type { MenuCategory, MenuItem } from "@/lib/menu/types";
 import MenuItemCard from "./MenuItemCard";
@@ -36,14 +37,17 @@ function MenuItemGrid({
     [categories]
   );
 
-  if (loading) {
+  const gridClass =
+    "grid min-w-0 grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3 2xl:grid-cols-4";
+
+  if (loading && items.length === 0) {
     return (
       <div
-        className="grid gap-3.5 md:grid-cols-2 2xl:grid-cols-3"
+        className={gridClass}
         aria-label="Loading menu items"
         aria-busy="true"
       >
-        {Array.from({ length: 6 }, (_, index) => (
+        {Array.from({ length: 8 }, (_, index) => (
           <MenuSkeleton key={index} />
         ))}
       </div>
@@ -52,18 +56,18 @@ function MenuItemGrid({
 
   if (items.length === 0) {
     return (
-      <div className=" border border-dashed border-[#d5dfd8] bg-white px-6 py-14 text-center">
+      <div className="app-empty border border-dashed border-[var(--border-strong)] bg-[var(--surface)] px-4 py-10 text-center sm:px-6 sm:py-14">
         <Utensils
-          className="mx-auto mb-3 text-[#849089]"
+          className="mx-auto mb-3 text-[var(--muted)]"
           size={27}
           aria-hidden="true"
         />
 
-        <h3 className="text-[14px] font-semibold text-[#30372e]">
+        <h3 className="text-[14px] font-semibold text-[var(--ink)]">
           {search ? "No menu items found" : "Your menu is empty"}
         </h3>
 
-        <p className="mt-1 text-[12px] text-[#849089]">
+        <p className="mt-1 text-[12px] text-[var(--muted)]">
           {search
             ? "Try a different search."
             : "Add your first menu item to get started."}
@@ -74,7 +78,7 @@ function MenuItemGrid({
             type="button"
             onClick={onAddItem}
             disabled={actionsDisabled}
-            className="mt-4 inline-flex h-10 items-center gap-2  bg-[#244d3b] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#193d2e] disabled:cursor-not-allowed disabled:opacity-50"
+            className="app-button app-button-primary mt-4 inline-flex h-10 items-center gap-2 px-4 text-[13px] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus size={16} aria-hidden="true" />
             Add Item
@@ -85,7 +89,7 @@ function MenuItemGrid({
   }
 
   return (
-    <div className="grid gap-3.5 md:grid-cols-2 2xl:grid-cols-3">
+    <div className={gridClass}>
       {items.map((item) => (
         <MenuItemCard
           key={`${branchId ?? "no-branch"}:${item.id}`}

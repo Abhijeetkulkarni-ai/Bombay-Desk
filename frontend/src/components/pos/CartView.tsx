@@ -15,7 +15,7 @@ import { money } from "@/lib/pos/utils";
 import { TotalsSummary } from "./TotalsSummary";
 
 const stepBtn =
-  "flex h-7 w-7 shrink-0 items-center justify-center border border-[#e8ebe3] bg-white text-[#596451] transition-colors hover:border-[#cbd7c1] hover:bg-[#f1f5ec] active:scale-95 disabled:opacity-40";
+  "flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink)] active:scale-95 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]";
 
 type Props = {
   items: CartItem[];
@@ -44,95 +44,88 @@ const SUBMIT_LABEL: Record<OrderType, string> = {
 };
 
 export function CartView(p: Props) {
+  const itemCount = p.items.reduce((sum, item) => sum + item.quantity, 0);
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center overflow-hidden bg-[#fbfaf6]">
-      {/* Cart items */}
-      <div className="flex min-h-0 w-full flex-1 justify-center overflow-y-auto overscroll-contain px-3 py-3 sm:px-4">
-        <div className="w-full max-w-[680px]">
-          {p.items.length === 0 ? (
-            <div className="flex min-h-[220px] flex-col items-center justify-center px-5 text-center">
-              <div className="flex h-14 w-14 items-center justify-center bg-[#f0f3eb] text-[#819374]">
-                <ShoppingBag size={24} strokeWidth={1.6} />
-              </div>
-
-              <p className="mt-4 text-sm font-semibold text-[#424b3d]">
-                Your bill is empty
-              </p>
-
-              <p className="mt-1 max-w-[210px] text-xs leading-relaxed text-[#8a9085]">
-                Select items from the menu to get started.
-              </p>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface)]">
+      {/* Scrollable order items */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+        {p.items.length === 0 ? (
+          <div className="flex min-h-[220px] flex-col items-center justify-center px-4 text-center">
+            <div className="flex h-12 w-12 items-center justify-center border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--muted)]">
+              <ShoppingBag size={21} strokeWidth={1.6} />
             </div>
-          ) : (
-            <>
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#899080]">
-                  Order items
-                </span>
-                <span className="bg-[#eef2e9] px-2 py-1 text-[10px] font-semibold tabular-nums text-[#587348]">
-                  {p.items.reduce((sum, item) => sum + item.quantity, 0)} items
-                </span>
-              </div>
 
-              <ul className="overflow-hidden border border-[#eceee8] bg-white">
-                {p.items.map((item, index) => (
-                  <li
-                    key={item.id}
-                    className={`flex items-center gap-2.5 px-3 py-3 ${
-                      index !== p.items.length - 1
-                        ? "border-b border-[#eff0eb]"
-                        : ""
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold text-[#30372e] sm:text-[13px]">
-                        {item.name}
-                      </p>
+            <p className="mt-4 text-sm font-semibold text-[var(--ink)]">
+              Your bill is empty
+            </p>
 
-                      <p className="mt-1 text-[10px] tabular-nums text-[#858b80] sm:text-[11px]">
-                        {money(item.price, p.currency)} each
-                      </p>
-                    </div>
+            <p className="mt-1 max-w-[210px] text-xs leading-relaxed text-[var(--muted)]">
+              Select items from the menu to get started.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
+                Order items
+              </span>
 
-                    <div className="flex shrink-0 items-center gap-1.5 bg-[#f8f9f5] p-1">
-                      <button
-                        type="button"
-                        aria-label={`Remove one ${item.name}`}
-                        className={stepBtn}
-                        onClick={() => p.onChange(item.id, -1)}
-                      >
-                        <Minus size={12} />
-                      </button>
+              <span className="border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1 text-[10px] font-semibold tabular-nums text-[var(--ink-secondary)]">
+                {itemCount} {itemCount === 1 ? "item" : "items"}
+              </span>
+            </div>
 
-                      <span className="w-5 text-center text-xs font-semibold tabular-nums text-[#30372e]">
-                        {item.quantity}
-                      </span>
+            <ul className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+              {p.items.map((item) => (
+                <li key={item.id} className="flex min-w-0 items-center gap-2 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-xs font-semibold leading-snug text-[var(--ink)]">
+                      {item.name}
+                    </p>
 
-                      <button
-                        type="button"
-                        aria-label={`Add one ${item.name}`}
-                        className={stepBtn}
-                        onClick={() => p.onChange(item.id, 1)}
-                      >
-                        <Plus size={12} />
-                      </button>
-                    </div>
+                    <p className="mt-1 text-[10px] tabular-nums text-[var(--muted)]">
+                      {money(item.price, p.currency)} each
+                    </p>
+                  </div>
 
-                    <span className="w-[68px] shrink-0 text-right text-xs font-semibold tabular-nums text-[#30372e]">
-                      {money(item.price * item.quantity, p.currency)}
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Remove one ${item.name}`}
+                      className={stepBtn}
+                      onClick={() => p.onChange(item.id, -1)}
+                    >
+                      <Minus size={12} />
+                    </button>
+
+                    <span className="w-5 text-center text-xs font-semibold tabular-nums text-[var(--ink)]">
+                      {item.quantity}
                     </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
 
-          {p.items.length > 0 && (
-            <div className="mt-3 space-y-3 border border-[#eceee8] bg-white p-3">
+                    <button
+                      type="button"
+                      aria-label={`Add one ${item.name}`}
+                      className={stepBtn}
+                      onClick={() => p.onChange(item.id, 1)}
+                    >
+                      <Plus size={12} />
+                    </button>
+                  </div>
+
+                  <span className="w-[76px] shrink-0 text-right text-xs font-semibold tabular-nums text-[var(--ink)]">
+                    {money(item.price * item.quantity, p.currency)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            {/* Order notes and discount */}
+            <div className="mt-4 space-y-4 border border-[var(--border)] bg-[var(--surface)] p-3">
               <div>
                 <label
                   htmlFor="cart-kitchen-note"
-                  className="mb-1.5 block text-[11px] font-semibold text-[#596451]"
+                  className="mb-2 block text-[11px] font-semibold text-[var(--ink-secondary)]"
                 >
                   Kitchen note
                 </label>
@@ -143,19 +136,23 @@ export function CartView(p: Props) {
                   onChange={(e) => p.onNotes(e.target.value)}
                   placeholder="E.g. Less spicy, no onion..."
                   rows={2}
-                  className="w-full resize-none border border-[#e8ebe3] bg-[#fffefa] p-2.5 text-xs text-[#30372e] outline-none transition-colors placeholder:text-[#a0a59b] focus:border-[#9db28f]"
+                  className="w-full resize-none border border-[var(--border)] bg-[var(--bg)] p-2.5 text-xs text-[var(--ink)] outline-none transition-colors placeholder:text-[var(--subtle)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
                 />
               </div>
 
               <div className="flex items-center justify-between gap-3">
                 <label
                   htmlFor="cart-discount"
-                  className="text-xs font-medium text-[#737b6c]"
+                  className="text-xs font-medium text-[var(--ink-secondary)]"
                 >
                   Discount
                 </label>
 
-                <div className="flex h-8 w-24 items-center border border-[#e8ebe3] bg-[#fffefa] px-2 focus-within:border-[#9db28f]">
+                <div className="flex h-9 w-28 items-center border border-[var(--border)] bg-[var(--bg)] px-2 focus-within:border-[var(--accent)]">
+                  <span className="mr-1 text-xs text-[var(--muted)]">
+                    {p.currency === "INR" ? "₹" : ""}
+                  </span>
+
                   <input
                     id="cart-discount"
                     type="number"
@@ -163,21 +160,21 @@ export function CartView(p: Props) {
                     inputMode="decimal"
                     value={p.discount || ""}
                     onChange={(e) =>
-                      p.onDiscount(Number(e.target.value) || 0)
+                      p.onDiscount(Math.max(0, Number(e.target.value) || 0))
                     }
                     placeholder="0"
-                    className="w-full bg-transparent text-right text-xs font-medium tabular-nums text-[#30372e] outline-none placeholder:text-[#a0a59b]"
+                    className="w-full bg-transparent text-right text-xs font-medium tabular-nums text-[var(--ink)] outline-none placeholder:text-[var(--subtle)]"
                   />
                 </div>
               </div>
             </div>
-          )}
-        </div>
+          </>
+        )}
       </div>
 
-      {/* Bill summary and actions */}
-      <div className="flex w-full shrink-0 justify-center border-t border-[#e9ebe4] bg-white px-3 py-3 sm:px-4 sm:py-4">
-        <div className="w-full max-w-[680px] space-y-3">
+      {/* Fixed totals and checkout */}
+      <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-3">
+        <div className="space-y-3">
           <TotalsSummary
             subtotal={p.subtotal}
             tax={p.tax}
@@ -191,15 +188,17 @@ export function CartView(p: Props) {
               type="button"
               disabled={p.tableDueLoading}
               onClick={p.onOpenBill}
-              className="flex h-10 w-full items-center justify-center gap-2 border border-[#dce7d3] bg-[#f0f5eb] text-xs font-semibold text-[#45663b] transition-colors hover:bg-[#e6efdf] disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-11 w-full items-center justify-center gap-2 border border-[var(--border)] bg-[var(--surface-raised)] px-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {p.tableDueLoading ? (
                 <Loader2 size={15} className="animate-spin" />
               ) : (
                 <CreditCard size={15} />
               )}
+
               Quick Bill
-              <span className="text-[#829278]">·</span>
+              <span className="text-[var(--subtle)]">·</span>
+
               <span className="tabular-nums">
                 {money(p.tableDue, p.currency)}
               </span>
@@ -210,7 +209,7 @@ export function CartView(p: Props) {
             type="button"
             disabled={!p.canSubmit || p.creating}
             onClick={p.onSubmit}
-            className="flex h-11 w-full items-center justify-center gap-2 bg-[#527642] px-4 text-xs font-semibold text-white shadow-[0_2px_6px_rgba(82,118,66,.16)] transition-all hover:bg-[#456638] active:scale-[.99] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex min-h-12 w-full items-center justify-center gap-2 bg-[var(--accent)] px-4 text-xs font-semibold text-[var(--accent-foreground)] transition-colors hover:bg-[var(--accent-hover)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
             {p.creating ? (
               <Loader2 size={16} className="animate-spin" />
@@ -221,7 +220,7 @@ export function CartView(p: Props) {
             {p.creating ? "Processing..." : SUBMIT_LABEL[p.orderType]}
           </button>
 
-          <p className="text-center text-[10px] text-[#a0a59b]">
+          <p className="text-center text-[10px] text-[var(--muted)]">
             Review your order before confirming
           </p>
         </div>

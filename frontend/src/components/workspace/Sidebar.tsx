@@ -15,7 +15,8 @@ import {
   Table2,
   UserRound,
   Utensils,
-  X,
+  Sun,
+  Moon,
 } from "lucide-react";
 
 import Link from "next/link";
@@ -23,14 +24,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { createClient } from "@/lib/supabase/client";
+import { BombayDeskLogo } from "@/components/brand/bombay-desk-logoi";
 
 /* -------------------------------------------------------------------------- */
 /* Configuration                                                              */
 /* -------------------------------------------------------------------------- */
 
 const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL ??
-  "http://localhost:4000/api/v1"
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1"
 ).replace(/\/$/, "");
 
 const SIDEBAR_STORAGE_KEY = "sidebar_collapsed";
@@ -43,61 +44,25 @@ const navigation = [
   {
     section: "Overview",
     items: [
-      {
-        label: "Dashboard",
-        href: "/dashboard",
-        icon: LayoutDashboard,
-      },
+      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     ],
   },
   {
     section: "Operations",
     items: [
-      {
-        label: "POS",
-        href: "/pos",
-        icon: ClipboardList,
-      },
-      {
-        label: "Kitchen",
-        href: "/kitchen",
-        icon: ChefHat,
-      },
-      {
-        label: "Orders",
-        href: "/orders",
-        icon: ShoppingCart,
-      },
-      {
-        label: "Tables",
-        href: "/tables",
-        icon: Table2,
-      },
-      {
-        label: "Menu",
-        href: "/menu",
-        icon: Utensils,
-      },
+      { label: "POS", href: "/pos", icon: ClipboardList },
+      { label: "Kitchen", href: "/kitchen", icon: ChefHat },
+      { label: "Orders", href: "/orders", icon: ShoppingCart },
+      { label: "Tables", href: "/tables", icon: Table2 },
+      { label: "Menu", href: "/menu", icon: Utensils },
     ],
   },
   {
     section: "Management",
     items: [
-      {
-        label: "Staff",
-        href: "/staff",
-        icon: UserRound,
-      },
-      {
-        label: "Reports",
-        href: "/reports",
-        icon: BarChart3,
-      },
-      {
-        label: "Printer",
-        href: "/printers",
-        icon: Printer,
-      },
+      { label: "Staff", href: "/staff", icon: UserRound },
+      { label: "Reports", href: "/reports", icon: BarChart3 },
+      { label: "Printer", href: "/printers", icon: Printer },
     ],
   },
 ];
@@ -177,18 +142,12 @@ function getUserName(user?: SidebarUser | null) {
 
   if (fullName) return fullName;
 
-  const name =
-    typeof metadata.name === "string"
-      ? metadata.name.trim()
-      : "";
-
-  return name;
+  return typeof metadata.name === "string"
+    ? metadata.name.trim()
+    : "";
 }
 
-function getInitials(
-  name?: string | null,
-  email?: string | null,
-) {
+function getInitials(name?: string | null, email?: string | null) {
   const value = (name ?? "").trim();
 
   if (value) {
@@ -227,7 +186,6 @@ export default function Sidebar({
   const pathname = usePathname();
   const router = useRouter();
 
-
   const [profileOpen, setProfileOpen] = useState(false);
   const [branchOpen, setBranchOpen] = useState(false);
   const [switchingBranch, setSwitchingBranch] = useState<string | null>(null);
@@ -239,10 +197,28 @@ export default function Sidebar({
   const profileRef = useRef<HTMLDivElement>(null);
   const branchRef = useRef<HTMLDivElement>(null);
 
-  /* -------------------------------------------------------------------------- */
-  /* Restore sidebar preference                                                 */
-  /* -------------------------------------------------------------------------- */
+  /* Restore sidebar preference */
+  type Theme = "dark" | "light";
 
+  const [theme, setTheme] = useState<Theme>("dark");
+
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem("bombay-desk-theme");
+
+    const initialTheme: Theme =
+      savedTheme === "light" ? "light" : "dark";
+
+    setTheme(initialTheme);
+    document.documentElement.dataset.theme = initialTheme;
+  }, []);
+
+  const toggleTheme = () => {
+    const nextTheme: Theme = theme === "dark" ? "light" : "dark";
+
+    setTheme(nextTheme);
+    document.documentElement.dataset.theme = nextTheme;
+    window.localStorage.setItem("bombay-desk-theme", nextTheme);
+  };
   useEffect(() => {
     const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
 
@@ -254,20 +230,14 @@ export default function Sidebar({
   const toggleSidebar = () => {
     const next = !collapsed;
 
-    window.localStorage.setItem(
-      SIDEBAR_STORAGE_KEY,
-      String(next),
-    );
-
+    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
     onCollapsedChange(next);
 
     setBranchOpen(false);
     setProfileOpen(false);
   };
 
-  /* ------------------------------------------------------------------------ */
-  /* Active navigation                                                        */
-  /* ------------------------------------------------------------------------ */
+  /* Active navigation */
 
   const isActive = (href: string) => {
     if (href === "/dashboard") {
@@ -277,9 +247,7 @@ export default function Sidebar({
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  /* ------------------------------------------------------------------------ */
-  /* Load authenticated workspace                                             */
-  /* ------------------------------------------------------------------------ */
+  /* Load authenticated workspace */
 
   useEffect(() => {
     let cancelled = false;
@@ -328,13 +296,13 @@ export default function Sidebar({
 
         if (!response.ok) {
           throw new Error(
-            result?.message ?? "Unable to load your workspace.",
+            result?.message ?? "Unable to load your workspace."
           );
         }
 
         if (!result?.success || !result?.data) {
           throw new Error(
-            result?.message ?? "Invalid workspace response.",
+            result?.message ?? "Invalid workspace response."
           );
         }
 
@@ -354,7 +322,7 @@ export default function Sidebar({
           (storedBranchId
             ? workspace.branches?.find(
               (branch) =>
-                branch.id === storedBranchId && branch.is_active,
+                branch.id === storedBranchId && branch.is_active
             )
             : null) ??
           workspace.activeBranch ??
@@ -364,15 +332,12 @@ export default function Sidebar({
         if (workspace.restaurant?.id) {
           window.localStorage.setItem(
             "active_restaurant_id",
-            workspace.restaurant.id,
+            workspace.restaurant.id
           );
         }
 
         if (activeBranch?.id) {
-          window.localStorage.setItem(
-            "active_branch_id",
-            activeBranch.id,
-          );
+          window.localStorage.setItem("active_branch_id", activeBranch.id);
 
           window.dispatchEvent(
             new CustomEvent("branch-changed", {
@@ -380,7 +345,7 @@ export default function Sidebar({
                 branchId: activeBranch.id,
                 restaurantId: workspace.restaurant?.id ?? null,
               },
-            }),
+            })
           );
         }
 
@@ -397,7 +362,7 @@ export default function Sidebar({
           setError(
             err instanceof Error
               ? err.message
-              : "Unable to load workspace.",
+              : "Unable to load workspace."
           );
 
           setData(null);
@@ -416,9 +381,7 @@ export default function Sidebar({
     };
   }, [router]);
 
-  /* ------------------------------------------------------------------------ */
-  /* Listen for Supabase auth changes                                         */
-  /* ------------------------------------------------------------------------ */
+  /* Listen for Supabase auth changes */
 
   useEffect(() => {
     const supabase = createClient();
@@ -436,14 +399,10 @@ export default function Sidebar({
       }
     });
 
-    return () => {
-      subscription.unsubscribe();
-    };
+    return () => subscription.unsubscribe();
   }, [pathname, router]);
 
-  /* ------------------------------------------------------------------------ */
-  /* Close menus when clicking outside                                        */
-  /* ------------------------------------------------------------------------ */
+  /* Close menus when clicking outside */
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -465,15 +424,10 @@ export default function Sidebar({
     };
   }, []);
 
-  /* ------------------------------------------------------------------------ */
-  /* Switch active branch                                                     */
-  /* ------------------------------------------------------------------------ */
+  /* Switch active branch */
 
   const handleBranchChange = (branch: SidebarBranch) => {
-    if (
-      !branch.is_active ||
-      branch.id === data?.activeBranch?.id
-    ) {
+    if (!branch.is_active || branch.id === data?.activeBranch?.id) {
       setBranchOpen(false);
       return;
     }
@@ -486,7 +440,7 @@ export default function Sidebar({
       if (data?.restaurant?.id) {
         window.localStorage.setItem(
           "active_restaurant_id",
-          data.restaurant.id,
+          data.restaurant.id
         );
 
         window.dispatchEvent(
@@ -495,7 +449,7 @@ export default function Sidebar({
               branchId: branch.id,
               restaurantId: data.restaurant.id,
             },
-          }),
+          })
         );
       }
 
@@ -505,7 +459,7 @@ export default function Sidebar({
             ...current,
             activeBranch: branch,
           }
-          : current,
+          : current
       );
 
       setBranchOpen(false);
@@ -514,9 +468,7 @@ export default function Sidebar({
     }
   };
 
-  /* ------------------------------------------------------------------------ */
-  /* Profile navigation                                                       */
-  /* ------------------------------------------------------------------------ */
+  /* Profile navigation */
 
   const handleProfileLink = () => {
     setProfileOpen(false);
@@ -524,9 +476,7 @@ export default function Sidebar({
     onClose();
   };
 
-  /* ------------------------------------------------------------------------ */
-  /* Logout                                                                   */
-  /* ------------------------------------------------------------------------ */
+  /* Logout */
 
   const handleLogout = async () => {
     setProfileOpen(false);
@@ -534,8 +484,7 @@ export default function Sidebar({
     try {
       const supabase = createClient();
 
-      const { error: signOutError } =
-        await supabase.auth.signOut();
+      const { error: signOutError } = await supabase.auth.signOut();
 
       if (signOutError) {
         console.error("Logout error:", signOutError);
@@ -550,9 +499,7 @@ export default function Sidebar({
     }
   };
 
-  /* ------------------------------------------------------------------------ */
-  /* Display values                                                           */
-  /* ------------------------------------------------------------------------ */
+  /* Display values */
 
   const userName = getUserName(data?.user);
   const userEmail = data?.user?.email?.trim() ?? "";
@@ -574,142 +521,92 @@ export default function Sidebar({
   const orderCount = 0;
 
   /* ------------------------------------------------------------------------ */
-  /* Hide sidebar completely on POS                                           */
-  /* ------------------------------------------------------------------------ */
-
-
-
-  /* ------------------------------------------------------------------------ */
   /* Render                                                                   */
   /* ------------------------------------------------------------------------ */
 
   return (
     <>
       {/* Mobile overlay */}
+
       {open && (
         <button
           type="button"
           aria-label="Close sidebar"
           onClick={onClose}
-          className="fixed inset-0 z-40 bg-[#20251e]/25 backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] lg:hidden"
         />
       )}
 
-      {/* ------------------------------------------------------------------ */}
-      {/* Desktop / mobile sidebar                                           */}
-      {/* ------------------------------------------------------------------ */}
+      {/* Sidebar */}
 
       <aside
-        className={`
-          fixed inset-y-0 left-0 z-50
-          flex flex-col
-          border-r border-[#eaeae4]
-          bg-[#fafaf8] text-[#292d26]
-          shadow-[8px_0_30px_rgba(35,42,30,0.04)]
-          transition-[width,transform] duration-300 ease-in-out
-          ${collapsed ? "w-[270px] lg:w-[76px]" : "w-[270px]"}
-          ${open ? "translate-x-0" : "-translate-x-full"}
-          lg:translate-x-0
-        `}
+        data-collapsed={String(collapsed)}
+        data-mobile-open={String(open)}
+        className="app-sidebar"
       >
-        {/* Header / brand */}
+        {/* Brand header */}
 
         <div
-          className={`
-            relative flex h-[76px] shrink-0 items-center
-            border-b border-[#eeeee8] px-3
-            ${collapsed ? "justify-center" : "justify-between"}
-          `}
+          className={`app-sidebar-header relative ${collapsed ? "justify-center" : "justify-between"
+            }`}
         >
           <Link
             href="/dashboard"
             onClick={onClose}
             title={collapsed ? "Bombay Desk" : undefined}
-            className={`flex min-w-0 items-center ${collapsed ? "justify-center" : "gap-3"
+            className={`flex min-w-0 items-center ${collapsed ? "justify-center" : ""
               }`}
           >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#e9efe4] text-[#526b45]">
-              {logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={logoUrl}
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <ChefHat size={20} strokeWidth={1.8} />
-              )}
-            </div>
-
-            {!collapsed && (
-              <div className="min-w-0">
-                <div className="whitespace-nowrap text-[15px] font-bold leading-none tracking-[-0.045em] text-[#292d26]">
-                  BOMBAY DESK
-                </div>
-                <div className="mt-1.5 whitespace-nowrap text-[9px] font-medium uppercase tracking-[0.14em] text-[#999d92]">
-                  Restaurant Platform
-                </div>
-              </div>
-            )}
+            <BombayDeskLogo
+              showName={!collapsed}
+              showSubtitle={!collapsed}
+              size={collapsed ? 25 : 25}
+            />
           </Link>
 
-          {/* Desktop collapse / expand button */}
+          {/* Desktop collapse button */}
 
           <button
             type="button"
             onClick={toggleSidebar}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className={`
-              hidden h-8 w-8 shrink-0 items-center justify-center
-              rounded-lg text-[#777d70]
-              transition hover:bg-[#eef0e9] hover:text-[#43583a]
-              lg:flex
-              ${collapsed ? "absolute -right-4 top-6 z-[80] border border-[#e9eae3] bg-white shadow-sm" : ""}
-            `}
+            className={`app-icon-button hidden h-8 w-8 lg:flex ${collapsed
+              ? "absolute -right-4 top-4 z-[80] shadow-lg"
+              : "ml-auto"
+              }`}
           >
             {collapsed ? (
-              <PanelLeftOpen size={17} />
+              <PanelLeftOpen size={16} />
             ) : (
-              <PanelLeftClose size={17} />
+              <PanelLeftClose size={16} />
             )}
           </button>
 
           {/* Mobile close button */}
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#777d70] hover:bg-[#eef0e9] lg:hidden"
-            aria-label="Close navigation"
-          >
-            <X size={19} />
-          </button>
+
         </div>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Restaurant / branch selector                                    */}
-        {/* ---------------------------------------------------------------- */}
+        {/* Restaurant / branch selector */}
 
         <div
           ref={branchRef}
-          className="relative shrink-0 border-b border-[#eeeee8] p-3"
+          className="relative shrink-0 border-b border-[var(--border)] p-3"
         >
           <button
             type="button"
             disabled={loading || !data?.branches?.length}
             onClick={() => setBranchOpen((value) => !value)}
-            title={collapsed ? `${restaurantName} · ${branchName}` : undefined}
-            className={`
-              flex w-full items-center rounded-xl
-              border border-[#eeeee8] bg-white
-              text-left transition
-              hover:border-[#dfe5d8] hover:bg-[#fcfcfa]
-              disabled:cursor-default
-              ${collapsed ? "justify-center p-2" : "gap-3 p-3"}
-            `}
+            title={
+              collapsed
+                ? `${restaurantName} · ${branchName}`
+                : undefined
+            }
+            className={`flex w-full items-center rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface-raised)] text-left transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] disabled:cursor-default ${collapsed ? "justify-center p-2" : "gap-3 p-2.5"
+              }`}
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#e9efe4] text-[#526b45]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)]">
               {logoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -725,21 +622,21 @@ export default function Sidebar({
             {!collapsed && (
               <>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold text-[#33382f]">
+                  <p className="truncate text-xs font-semibold text-[var(--ink)]">
                     {loading ? "Loading..." : restaurantName}
                   </p>
-                  <p className="mt-1 truncate text-[10px] text-[#969a90]">
+                  <p className="mt-1 truncate text-[10px] text-[var(--muted)]">
                     {loading ? "Loading branch..." : branchName}
                     {!loading && branchCity ? ` · ${branchCity}` : ""}
                   </p>
                 </div>
 
                 {switchingBranch ? (
-                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#e5e9df] border-t-[#718b60]" />
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[var(--border-strong)] border-t-[var(--accent)]" />
                 ) : (
                   <ChevronDown
                     size={15}
-                    className={`shrink-0 text-[#9a9e94] transition-transform ${branchOpen ? "rotate-180" : ""
+                    className={`shrink-0 text-[var(--muted)] transition-transform ${branchOpen ? "rotate-180" : ""
                       }`}
                   />
                 )}
@@ -751,53 +648,37 @@ export default function Sidebar({
 
           {branchOpen && (data?.branches?.length ?? 0) > 0 && (
             <div
-              className={`
-                absolute top-[calc(100%-4px)] z-[90]
-                overflow-hidden rounded-xl border border-[#e9eae3]
-                bg-white p-1.5 shadow-[0_14px_40px_rgba(30,40,25,0.12)]
-                ${collapsed ? "left-[68px] w-[230px]" : "left-3 right-3"}
-              `}
+              className={`app-card absolute top-[calc(100%-4px)] z-[90] overflow-hidden p-1.5 shadow-xl ${collapsed ? "left-[68px] w-[230px]" : "left-3 right-3"
+                }`}
             >
               <div className="px-3 py-2">
-                <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#a0a397]">
+                <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[var(--muted)]">
                   Switch branch
                 </p>
               </div>
 
               <div className="max-h-64 overflow-y-auto">
                 {(data?.branches ?? []).map((branch) => {
-                  const active =
-                    branch.id === data?.activeBranch?.id;
+                  const active = branch.id === data?.activeBranch?.id;
 
                   return (
                     <button
                       key={branch.id}
                       type="button"
-                      disabled={
-                        !branch.is_active ||
-                        switchingBranch !== null
-                      }
+                      disabled={!branch.is_active || switchingBranch !== null}
                       onClick={() => handleBranchChange(branch)}
-                      className={`
-                        flex w-full items-center gap-3 rounded-lg
-                        px-3 py-2.5 text-left transition
-                        ${active
-                          ? "bg-[#edf2e8] text-[#49623e]"
-                          : branch.is_active
-                            ? "text-[#5e6458] hover:bg-[#f5f6f1]"
-                            : "cursor-not-allowed text-[#c2c5bc]"
-                        }
-                      `}
+                      className={`flex w-full items-center gap-3 rounded-[var(--radius-control)] px-3 py-2.5 text-left transition ${active
+                        ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                        : branch.is_active
+                          ? "text-[var(--ink-secondary)] hover:bg-[var(--surface-raised)]"
+                          : "cursor-not-allowed text-[var(--subtle)]"
+                        }`}
                     >
                       <div
-                        className={`
-                          flex h-8 w-8 shrink-0 items-center justify-center
-                          rounded-lg text-[10px] font-bold
-                          ${active
-                            ? "bg-[#dfe9d6] text-[#49623e]"
-                            : "bg-[#f0f1eb] text-[#777d70]"
-                          }
-                        `}
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[10px] font-bold ${active
+                          ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                          : "bg-[var(--surface-raised)] text-[var(--muted)]"
+                          }`}
                       >
                         {branch.code?.slice(0, 2).toUpperCase() ||
                           branch.name.slice(0, 2).toUpperCase()}
@@ -807,7 +688,7 @@ export default function Sidebar({
                         <p className="truncate text-xs font-semibold">
                           {branch.name}
                         </p>
-                        <p className="mt-0.5 truncate text-[10px] text-[#999d92]">
+                        <p className="mt-0.5 truncate text-[10px] text-[var(--muted)]">
                           {branch.city ||
                             branch.state ||
                             branch.code ||
@@ -816,7 +697,7 @@ export default function Sidebar({
                       </div>
 
                       {active && (
-                        <span className="rounded-full bg-[#dfe9d6] px-2 py-1 text-[8px] font-bold text-[#49623e]">
+                        <span className="rounded-full bg-[var(--accent-soft)] px-2 py-1 text-[8px] font-bold text-[var(--accent)]">
                           Active
                         </span>
                       )}
@@ -831,7 +712,7 @@ export default function Sidebar({
                   setBranchOpen(false);
                   onClose();
                 }}
-                className="mt-1 flex items-center justify-center border-t border-[#eeeee8] px-3 py-3 text-[10px] font-semibold text-[#7c8275] transition hover:text-[#49623e]"
+                className="mt-1 flex items-center justify-center border-t border-[var(--border)] px-3 py-3 text-[10px] font-semibold text-[var(--muted)] transition hover:text-[var(--accent)]"
               >
                 Manage branches in Settings
               </Link>
@@ -839,27 +720,23 @@ export default function Sidebar({
           )}
 
           {error && !collapsed && (
-            <p className="mt-2 px-1 text-[10px] leading-4 text-red-500">
-              {error}
-            </p>
+            <p className="app-error mt-2 px-1 leading-4">{error}</p>
           )}
         </div>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Main navigation                                                  */}
-        {/* ---------------------------------------------------------------- */}
+        {/* Main navigation */}
 
-        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-5">
+        <nav className="app-sidebar-nav">
           {navigation.map((group) => (
             <div key={group.section} className="mb-6">
               {!collapsed && (
-                <p className="mb-2.5 px-3 text-[9px] font-bold uppercase tracking-[0.16em] text-[#a0a397]">
+                <p className="mb-2.5 px-3 text-[9px] font-bold uppercase tracking-[0.15em] text-[var(--muted)]">
                   {group.section}
                 </p>
               )}
 
               {collapsed && (
-                <div className="mx-auto mb-3 h-px w-7 bg-[#e9eae3]" />
+                <div className="mx-auto mb-3 h-px w-7 bg-[var(--border)]" />
               )}
 
               <div className="space-y-1">
@@ -874,21 +751,9 @@ export default function Sidebar({
                       onClick={onClose}
                       title={collapsed ? item.label : undefined}
                       aria-current={active ? "page" : undefined}
-                      className={`
-                        group relative flex min-h-[42px] items-center
-                        rounded-xl py-2.5 text-xs font-medium
-                        transition-all duration-200
-                        ${collapsed ? "justify-center px-0" : "gap-3 px-3"}
-                        ${active
-                          ? "bg-[#eaf0e5] text-[#49623e]"
-                          : "text-[#777d72] hover:bg-[#f0f1eb] hover:text-[#394b32]"
-                        }
-                      `}
+                      className={`app-sidebar-item group relative ${collapsed ? "justify-center px-0" : ""
+                        }`}
                     >
-                      {active && (
-                        <span className="absolute bottom-2 left-0 top-2 w-[3px] rounded-r-full bg-[#718b60]" />
-                      )}
-
                       <Icon
                         size={17}
                         strokeWidth={active ? 2.2 : 1.8}
@@ -902,15 +767,13 @@ export default function Sidebar({
                       {!collapsed &&
                         item.label === "Orders" &&
                         orderCount > 0 && (
-                          <span className="rounded-full bg-[#e0ead8] px-1.5 py-0.5 text-[9px] font-bold text-[#49623e]">
+                          <span className="rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--accent)]">
                             {orderCount > 99 ? "99+" : orderCount}
                           </span>
                         )}
 
-                      {/* Tooltip for collapsed navigation */}
-
                       {collapsed && (
-                        <span className="pointer-events-none absolute left-[58px] z-[100] whitespace-nowrap rounded-lg bg-[#30372d] px-3 py-2 text-[10px] font-medium text-white opacity-0 shadow-lg transition group-hover:opacity-100">
+                        <span className="pointer-events-none absolute left-[58px] z-[100] whitespace-nowrap rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-[10px] font-medium text-[var(--ink)] opacity-0 shadow-lg transition group-hover:opacity-100">
                           {item.label}
                         </span>
                       )}
@@ -922,26 +785,58 @@ export default function Sidebar({
           ))}
         </nav>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Bottom section                                                   */}
-        {/* ---------------------------------------------------------------- */}
+        {/* Bottom section */}
 
-        <div className="shrink-0 border-t border-[#eeeee8] p-3">
+        <div className="app-sidebar-footer">
+          {/* Theme switch */}
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={
+              collapsed
+                ? theme === "dark"
+                  ? "Switch to light mode"
+                  : "Switch to dark mode"
+                : undefined
+            }
+            aria-label={
+              theme === "dark"
+                ? "Switch to light mode"
+                : "Switch to dark mode"
+            }
+            className={`app-sidebar-item mb-2 w-full ${collapsed ? "justify-center px-0" : ""
+              }`}
+          >
+            {theme === "dark" ? (
+              <Sun size={17} className="shrink-0" />
+            ) : (
+              <Moon size={17} className="shrink-0" />
+            )}
+
+            {!collapsed && (
+              <>
+                <span className="flex-1 text-left">
+                  {theme === "dark" ? "Light mode" : "Dark mode"}
+                </span>
+
+                <span className="text-[10px] text-[var(--muted)]">
+                  {theme === "dark" ? "OFF" : "ON"}
+                </span>
+              </>
+            )}
+          </button>
           {/* Settings */}
 
           <Link
             href="/settings"
             onClick={onClose}
             title={collapsed ? "Settings" : undefined}
-            className={`
-              mb-2 flex min-h-[42px] items-center rounded-xl
-              py-2.5 text-xs font-medium transition
-              ${collapsed ? "justify-center px-0" : "gap-3 px-3"}
-              ${pathname.startsWith("/settings")
-                ? "bg-[#eaf0e5] text-[#49623e]"
-                : "text-[#777d72] hover:bg-[#f0f1eb] hover:text-[#394b32]"
-              }
-            `}
+            aria-current={
+              pathname.startsWith("/settings") ? "page" : undefined
+            }
+            className={`app-sidebar-item mb-2 ${collapsed ? "justify-center px-0" : ""
+              }`}
           >
             <Settings size={17} className="shrink-0" />
             {!collapsed && <span>Settings</span>}
@@ -954,31 +849,27 @@ export default function Sidebar({
               type="button"
               onClick={() => setProfileOpen((value) => !value)}
               title={collapsed ? userName || "Profile" : undefined}
-              className={`
-                flex w-full items-center rounded-xl
-                border border-[#eeeee8] bg-white
-                text-left transition hover:bg-[#f8f9f5]
-                ${collapsed ? "justify-center p-1.5" : "gap-3 p-2.5"}
-              `}
+              className={`flex w-full items-center rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface-raised)] text-left transition hover:bg-[var(--surface-hover)] ${collapsed ? "justify-center p-1.5" : "gap-3 p-2"
+                }`}
             >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e7eddf] text-xs font-bold text-[#526b45]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--accent-soft)] text-xs font-bold text-[var(--accent)]">
                 {initials}
               </div>
 
               {!collapsed && (
                 <>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold text-[#353a31]">
+                    <p className="truncate text-xs font-semibold text-[var(--ink)]">
                       {userName || "Restaurant User"}
                     </p>
-                    <p className="mt-0.5 truncate text-[10px] text-[#969a90]">
+                    <p className="mt-0.5 truncate text-[10px] text-[var(--muted)]">
                       {role}
                     </p>
                   </div>
 
                   <ChevronDown
                     size={14}
-                    className={`shrink-0 text-[#9a9e94] transition-transform ${profileOpen ? "rotate-180" : ""
+                    className={`shrink-0 text-[var(--muted)] transition-transform ${profileOpen ? "rotate-180" : ""
                       }`}
                   />
                 </>
@@ -989,18 +880,14 @@ export default function Sidebar({
 
             {profileOpen && (
               <div
-                className={`
-                  absolute bottom-full z-[100] mb-2
-                  overflow-hidden rounded-xl border border-[#e9eae3]
-                  bg-white shadow-[0_14px_40px_rgba(30,40,25,0.12)]
-                  ${collapsed ? "left-[58px] w-[220px]" : "left-0 right-0"}
-                `}
+                className={`app-card absolute bottom-full z-[100] mb-2 overflow-hidden p-0 shadow-xl ${collapsed ? "left-[58px] w-[220px]" : "left-0 right-0"
+                  }`}
               >
-                <div className="border-b border-[#eeeee8] px-4 py-3">
-                  <p className="truncate text-xs font-semibold text-[#353a31]">
+                <div className="border-b border-[var(--border)] px-4 py-3">
+                  <p className="truncate text-xs font-semibold text-[var(--ink)]">
                     {userName || "Restaurant User"}
                   </p>
-                  <p className="mt-1 truncate text-[10px] text-[#969a90]">
+                  <p className="mt-1 truncate text-[10px] text-[var(--muted)]">
                     {userEmail || "No email"}
                   </p>
                 </div>
@@ -1008,7 +895,7 @@ export default function Sidebar({
                 <Link
                   href="/profile"
                   onClick={handleProfileLink}
-                  className="block px-4 py-3 text-xs text-[#686f62] transition hover:bg-[#f5f6f1] hover:text-[#49623e]"
+                  className="block px-4 py-3 text-xs text-[var(--ink-secondary)] transition hover:bg-[var(--surface-raised)] hover:text-[var(--accent)]"
                 >
                   Profile
                 </Link>
@@ -1016,7 +903,7 @@ export default function Sidebar({
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="w-full border-t border-[#eeeee8] px-4 py-3 text-left text-xs font-medium text-[#bd5b50] transition hover:bg-[#fff6f4]"
+                  className="w-full border-t border-[var(--border)] px-4 py-3 text-left text-xs font-medium text-[var(--err)] transition hover:bg-[var(--status-offline-bg)]"
                 >
                   Sign out
                 </button>
@@ -1026,20 +913,11 @@ export default function Sidebar({
         </div>
       </aside>
 
-      {/* ------------------------------------------------------------------ */}
-      {/* Mobile bottom navigation                                          */}
-      {/* ------------------------------------------------------------------ */}
+      {/* Mobile bottom navigation */}
 
       <nav
         aria-label="Mobile navigation"
-        className="
-          fixed inset-x-0 bottom-0 z-[60]
-          border-t border-[#eaeae4]
-          bg-white/95 px-2 pt-2
-          pb-[max(8px,env(safe-area-inset-bottom))]
-          shadow-[0_-8px_25px_rgba(35,42,30,0.06)]
-          backdrop-blur-xl lg:hidden
-        "
+        className="fixed inset-x-0 bottom-0 z-[60] border-t border-[var(--border)] bg-[var(--surface)]/95 px-2 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] shadow-[0_-8px_25px_rgba(0,0,0,0.08)] backdrop-blur-xl lg:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
           {mobileNavigation.map((item) => {
@@ -1052,22 +930,16 @@ export default function Sidebar({
                 href={item.href}
                 onClick={onClose}
                 aria-current={active ? "page" : undefined}
-                className={`
-                  relative flex min-h-[58px] flex-col
-                  items-center justify-center gap-1
-                  rounded-xl px-1 text-[10px] font-semibold
-                  transition-all duration-200
-                  ${active
-                    ? "bg-[#eaf0e5] text-[#49623e]"
-                    : "text-[#92978b] hover:bg-[#f5f6f1] hover:text-[#49623e]"
-                  }
-                `}
+                className={`relative flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] px-1 text-[10px] font-semibold transition ${active
+                  ? "bg-[var(--surface-raised)] text-[var(--accent)]"
+                  : "text-[var(--muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--ink)]"
+                  }`}
               >
                 <Icon size={19} strokeWidth={active ? 2.2 : 1.8} />
                 <span>{item.label}</span>
 
                 {active && (
-                  <span className="absolute bottom-1 h-1 w-1 rounded-full bg-[#718b60]" />
+                  <span className="absolute bottom-1 h-1 w-1 rounded-full bg-[var(--accent)]" />
                 )}
               </Link>
             );
