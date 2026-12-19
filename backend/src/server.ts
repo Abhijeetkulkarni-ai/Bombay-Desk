@@ -1,5 +1,5 @@
 
-import { buildApp } from "./app.js";
+import { buildApp } from "./application.js";
 import { env } from "./config/env.js";
 import { registerPrintSocket } from "./print/print.socket.js";
 
