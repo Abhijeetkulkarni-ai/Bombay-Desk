@@ -62,6 +62,18 @@ type Params = {
   id: string;
 };
 
+type FloorObjectBody = {
+  object_type?: FloorObjectType;
+  label?: string | null;
+  section?: string | null;
+  position_x?: number | null;
+  position_y?: number | null;
+  width?: number | null;
+  height?: number | null;
+  rotation?: number | null;
+  z_index?: number | null;
+  properties?: Record<string, unknown> | null;
+};
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -286,8 +298,7 @@ function validateLayout(layout: TableLayoutFields): LayoutValidationResult {
 function validateFloorObject(body: FloorObjectBody): string | null {
   if (
     body.object_type !== undefined &&
-    (typeof body.object_type !== "string" ||
-      !FLOOR_OBJECT_TYPES.includes(body.object_type))
+    !FLOOR_OBJECT_TYPES.includes(body.object_type)
   ) {
     return "Invalid floor object type";
   }
@@ -302,6 +313,7 @@ function validateFloorObject(body: FloorObjectBody): string | null {
 
   if (
     body.section !== undefined &&
+    body.section !== null &&
     (typeof body.section !== "string" ||
       body.section.trim().length === 0 ||
       body.section.trim().length > 80)
@@ -321,7 +333,9 @@ function validateFloorObject(body: FloorObjectBody): string | null {
   for (const field of numericFields) {
     const value = body[field];
 
-    if (value === undefined) continue;
+    if (value === undefined || value === null) {
+      continue;
+    }
 
     if (typeof value !== "number" || !Number.isFinite(value)) {
       return `${field} must be a valid number`;
@@ -330,6 +344,7 @@ function validateFloorObject(body: FloorObjectBody): string | null {
 
   if (
     body.position_x !== undefined &&
+    body.position_x !== null &&
     (body.position_x < 0 || body.position_x > 100)
   ) {
     return "position_x must be between 0 and 100";
@@ -337,35 +352,48 @@ function validateFloorObject(body: FloorObjectBody): string | null {
 
   if (
     body.position_y !== undefined &&
+    body.position_y !== null &&
     (body.position_y < 0 || body.position_y > 100)
   ) {
     return "position_y must be between 0 and 100";
   }
 
-  if (body.width !== undefined && (body.width <= 0 || body.width > 100)) {
+  if (
+    body.width !== undefined &&
+    body.width !== null &&
+    (body.width <= 0 || body.width > 100)
+  ) {
     return "width must be greater than 0 and at most 100";
   }
 
-  if (body.height !== undefined && (body.height <= 0 || body.height > 100)) {
+  if (
+    body.height !== undefined &&
+    body.height !== null &&
+    (body.height <= 0 || body.height > 100)
+  ) {
     return "height must be greater than 0 and at most 100";
   }
 
   if (
     body.rotation !== undefined &&
+    body.rotation !== null &&
     (body.rotation < -360 || body.rotation > 360)
   ) {
     return "rotation must be between -360 and 360";
   }
 
-  if (body.z_index !== undefined && !Number.isInteger(body.z_index)) {
+  if (
+    body.z_index !== undefined &&
+    body.z_index !== null &&
+    !Number.isInteger(body.z_index)
+  ) {
     return "z_index must be an integer";
   }
 
   if (
     body.properties !== undefined &&
-    (typeof body.properties !== "object" ||
-      body.properties === null ||
-      Array.isArray(body.properties))
+    body.properties !== null &&
+    (typeof body.properties !== "object" || Array.isArray(body.properties))
   ) {
     return "properties must be an object";
   }
@@ -381,6 +409,7 @@ function validateFloorObject(body: FloorObjectBody): string | null {
 
   return null;
 }
+
 /* -------------------------------------------------------------------------- */
 /* Authentication                                                              */
 /* -------------------------------------------------------------------------- */
@@ -1790,7 +1819,7 @@ export async function tablesRoutes(app: FastifyInstance) {
           .from("restaurant_floor_objects")
           .update({
             ...merged,
-            
+
             updated_at: new Date().toISOString(),
           })
           .eq("id", existing.id)

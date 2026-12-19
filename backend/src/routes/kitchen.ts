@@ -1,3 +1,4 @@
+
 import type {
   FastifyInstance,
   FastifyRequest,
@@ -9,8 +10,11 @@ import {
 } from "@supabase/supabase-js";
 
 import { env } from "../config/env.js";
-import { broadcastKitchenOrderEvent, registerKitchenSocket, unregisterKitchenSocket } from "./realtime/kitchen-realtime.js";
-
+import {
+  broadcastKitchenOrderEvent,
+  registerKitchenSocket,
+  unregisterKitchenSocket,
+} from "./realtime/kitchen-realtime.js";
 
 type OrderParams = {
   orderId: string;
@@ -26,6 +30,13 @@ type KOTItem = {
   quantity: number;
   note: string | null;
 };
+
+type KitchenEventType =
+  | "order.confirmed"
+  | "order.preparing"
+  | "order.ready"
+  | "order.served"
+  | "order.cancelled";
 
 function buildKOT(order: any, restaurantName?: string | null) {
   return {
@@ -83,12 +94,14 @@ async function validateBranch(
     const error = new Error(
       "Branch not found or does not belong to this restaurant.",
     );
+
     (error as Error & { statusCode?: number }).statusCode = 404;
     throw error;
   }
 
   if (branch.is_active === false) {
     const error = new Error("Branch is inactive.");
+
     (error as Error & { statusCode?: number }).statusCode = 409;
     throw error;
   }
@@ -118,25 +131,19 @@ function getSupabase(): SupabaseClient {
 async function getAuthenticatedUser(
   request: FastifyRequest,
 ) {
-  const authorization =
-    request.headers.authorization;
+  const authorization = request.headers.authorization;
 
   if (!authorization) {
-    throw new Error(
-      "Authorization token required",
-    );
+    throw new Error("Authorization token required");
   }
 
-  const [scheme, token] =
-    authorization.trim().split(/\s+/);
+  const [scheme, token] = authorization.trim().split(/\s+/);
 
   if (
     scheme?.toLowerCase() !== "bearer" ||
     !token
   ) {
-    throw new Error(
-      "Invalid authorization header",
-    );
+    throw new Error("Invalid authorization header");
   }
 
   const supabase = getSupabase();
@@ -148,17 +155,14 @@ async function getAuthenticatedUser(
 
   if (error || !user) {
     throw new Error(
-      error?.message ??
-        "Invalid or expired session",
+      error?.message ?? "Invalid or expired session",
     );
   }
 
   return { user, token };
 }
 
-async function getUserRestaurant(
-  userId: string,
-) {
+async function getUserRestaurant(userId: string) {
   const supabase = getSupabase();
 
   const {
@@ -279,7 +283,6 @@ const ORDER_WITH_ITEMS_SELECT = `
   )
 `;
 
-
 type KitchenSocketCommand = {
   type?: string;
   request_id?: string;
@@ -317,10 +320,6 @@ export async function kitchenRoutes(
    * WS /kitchen/ws
    *
    * Branch-scoped live Kitchen updates.
-   * Browser clients authenticate with the Supabase access token in the query
-   * string because a browser WebSocket cannot send a custom Authorization header.
-   *
-   * Requires @fastify/websocket to be registered on the Fastify instance.
    * ======================================================================== */
 
   app.get(
@@ -332,24 +331,34 @@ export async function kitchenRoutes(
       let userId = "";
 
       try {
-        branchId = String(request.query?.branch_id ?? "").trim();
+        branchId = String(
+          request.query?.branch_id ?? "",
+        ).trim();
+
         const accessToken = String(
           request.query?.access_token ?? "",
         ).trim();
 
         if (!branchId || !accessToken) {
-          socket.close(1008, "branch_id and access_token are required.");
+          socket.close(
+            1008,
+            "branch_id and access_token are required.",
+          );
           return;
         }
 
         const supabase = getSupabase();
+
         const {
           data: { user },
           error: authError,
         } = await supabase.auth.getUser(accessToken);
 
         if (authError || !user) {
-          socket.close(1008, "Invalid or expired session.");
+          socket.close(
+            1008,
+            "Invalid or expired session.",
+          );
           return;
         }
 
@@ -358,11 +367,13 @@ export async function kitchenRoutes(
         const { restaurant } = await getUserRestaurant(user.id);
         restaurantId = restaurant.id;
 
-        await validateBranch(
+        const branch = await validateBranch(
           supabase,
           restaurant.id,
           branchId,
         );
+
+        branchId = branch.id;
 
         registerKitchenSocket(
           branchId,
@@ -370,20 +381,20 @@ export async function kitchenRoutes(
           request.log,
         );
 
-        // The first frame is a complete snapshot. From this point forward
-        // the Kitchen UI is event-driven and does not poll /kitchen/orders.
-        const { data: initialOrders, error: initialOrdersError } =
-          await supabase
-            .from("orders")
-            .select(ORDER_WITH_ITEMS_SELECT)
-            .eq("restaurant_id", restaurant.id)
-            .eq("branch_id", branchId)
-            .in("status", [
-              "confirmed",
-              "preparing",
-              "ready",
-            ])
-            .order("created_at", { ascending: true });
+        const {
+          data: initialOrders,
+          error: initialOrdersError,
+        } = await supabase
+          .from("orders")
+          .select(ORDER_WITH_ITEMS_SELECT)
+          .eq("restaurant_id", restaurant.id)
+          .eq("branch_id", branchId)
+          .in("status", [
+            "confirmed",
+            "preparing",
+            "ready",
+          ])
+          .order("created_at", { ascending: true });
 
         if (initialOrdersError) {
           throw initialOrdersError;
@@ -410,7 +421,10 @@ export async function kitchenRoutes(
             const type = String(command.type ?? "");
 
             if (type === "kitchen.sync") {
-              const { data: orders, error } = await supabase
+              const {
+                data: orders,
+                error,
+              } = await supabase
                 .from("orders")
                 .select(ORDER_WITH_ITEMS_SELECT)
                 .eq("restaurant_id", restaurant.id)
@@ -429,6 +443,7 @@ export async function kitchenRoutes(
                 branch_id: branchId,
                 orders: orders ?? [],
               });
+
               return;
             }
 
@@ -436,7 +451,10 @@ export async function kitchenRoutes(
               type === "kitchen.status" ||
               type === "kitchen.serve"
             ) {
-              const orderId = String(command.order_id ?? "").trim();
+              const orderId = String(
+                command.order_id ?? "",
+              ).trim();
+
               if (!orderId) {
                 kitchenSocketResponse(socket, command, {
                   type: "error",
@@ -445,7 +463,10 @@ export async function kitchenRoutes(
                 return;
               }
 
-              const { data: order, error } = await supabase
+              const {
+                data: order,
+                error,
+              } = await supabase
                 .from("orders")
                 .select(ORDER_WITH_ITEMS_SELECT)
                 .eq("id", orderId)
@@ -487,7 +508,10 @@ export async function kitchenRoutes(
                 return;
               }
 
-              if (nextStatus === "served" && order.status === "served") {
+              if (
+                nextStatus === "served" &&
+                order.status === "served"
+              ) {
                 kitchenSocketResponse(socket, command, {
                   type: "kitchen.updated",
                   branch_id: branchId,
@@ -496,25 +520,30 @@ export async function kitchenRoutes(
                 return;
               }
 
-              const { data: updatedOrder, error: updateError } =
-                await supabase
-                  .from("orders")
-                  .update({
-                    status: nextStatus,
-                    updated_at: new Date().toISOString(),
-                  })
-                  .eq("id", order.id)
-                  .eq("restaurant_id", restaurant.id)
-                  .eq("branch_id", branchId)
-                  .eq("status", order.status)
-                  .select(ORDER_WITH_ITEMS_SELECT)
-                  .single();
+              const {
+                data: updatedOrder,
+                error: updateError,
+              } = await supabase
+                .from("orders")
+                .update({
+                  status: nextStatus,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("id", order.id)
+                .eq("restaurant_id", restaurant.id)
+                .eq("branch_id", branchId)
+                .eq("status", order.status)
+                .select(ORDER_WITH_ITEMS_SELECT)
+                .single();
 
               if (updateError || !updatedOrder) {
-                throw updateError ?? new Error("Kitchen status update failed.");
+                throw (
+                  updateError ??
+                  new Error("Kitchen status update failed.")
+                );
               }
 
-              const eventType =
+              const eventType: KitchenEventType =
                 nextStatus === "preparing"
                   ? "order.preparing"
                   : nextStatus === "ready"
@@ -525,20 +554,29 @@ export async function kitchenRoutes(
                 type: eventType,
                 branch_id: branchId,
                 order: updatedOrder,
-              };
+              } satisfies Parameters<
+                typeof broadcastKitchenOrderEvent
+              >[1];
 
-              broadcastKitchenOrderEvent(branchId, event);
+              broadcastKitchenOrderEvent(
+                branchId,
+                event,
+              );
 
               kitchenSocketResponse(socket, command, {
                 type: "kitchen.updated",
                 branch_id: branchId,
                 order: updatedOrder,
               });
+
               return;
             }
 
             if (type === "kitchen.confirm") {
-              const orderId = String(command.order_id ?? "").trim();
+              const orderId = String(
+                command.order_id ?? "",
+              ).trim();
+
               if (!orderId) {
                 kitchenSocketResponse(socket, command, {
                   type: "error",
@@ -547,7 +585,10 @@ export async function kitchenRoutes(
                 return;
               }
 
-              const { data: order, error } = await supabase
+              const {
+                data: order,
+                error,
+              } = await supabase
                 .from("orders")
                 .select(ORDER_WITH_ITEMS_SELECT)
                 .eq("id", orderId)
@@ -556,6 +597,7 @@ export async function kitchenRoutes(
                 .maybeSingle();
 
               if (error) throw error;
+
               if (!order) {
                 kitchenSocketResponse(socket, command, {
                   type: "error",
@@ -564,7 +606,10 @@ export async function kitchenRoutes(
                 return;
               }
 
-              if (order.status !== "pending" && order.status !== "confirmed") {
+              if (
+                order.status !== "pending" &&
+                order.status !== "confirmed"
+              ) {
                 kitchenSocketResponse(socket, command, {
                   type: "error",
                   message: `Order cannot be confirmed from ${order.status}.`,
@@ -581,30 +626,43 @@ export async function kitchenRoutes(
                 return;
               }
 
-              const { data: updatedOrder, error: updateError } =
-                await supabase
-                  .from("orders")
-                  .update({
-                    status: "confirmed",
-                    updated_at: new Date().toISOString(),
-                  })
-                  .eq("id", order.id)
-                  .eq("status", "pending")
-                  .select(ORDER_WITH_ITEMS_SELECT)
-                  .single();
+              const {
+                data: updatedOrder,
+                error: updateError,
+              } = await supabase
+                .from("orders")
+                .update({
+                  status: "confirmed",
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("id", order.id)
+                .eq("status", "pending")
+                .select(ORDER_WITH_ITEMS_SELECT)
+                .single();
 
               if (updateError || !updatedOrder) {
-                throw updateError ?? new Error("Order confirmation failed.");
+                throw (
+                  updateError ??
+                  new Error("Order confirmation failed.")
+                );
               }
 
               const event = {
                 type: "order.confirmed",
                 branch_id: branchId,
                 order: updatedOrder,
-                kot: buildKOT(updatedOrder, restaurant.name),
-              };
+                kot: buildKOT(
+                  updatedOrder,
+                  restaurant.name,
+                ),
+              } satisfies Parameters<
+                typeof broadcastKitchenOrderEvent
+              >[1];
 
-              broadcastKitchenOrderEvent(branchId, event);
+              broadcastKitchenOrderEvent(
+                branchId,
+                event,
+              );
 
               kitchenSocketResponse(socket, command, {
                 type: "kitchen.updated",
@@ -612,6 +670,7 @@ export async function kitchenRoutes(
                 order: updatedOrder,
                 kot: event.kot,
               });
+
               return;
             }
 
@@ -646,7 +705,10 @@ export async function kitchenRoutes(
         );
 
         try {
-          socket.close(1011, "Unable to establish Kitchen WebSocket.");
+          socket.close(
+            1011,
+            "Unable to establish Kitchen WebSocket.",
+          );
         } catch {
           // Socket may already be closed.
         }
@@ -658,53 +720,28 @@ export async function kitchenRoutes(
    * LEGACY HTTP KITCHEN ROUTES
    *
    * Kept temporarily for backward compatibility with older clients.
-   * The new Kitchen page should use ONLY /kitchen/ws commands:
-   *   kitchen.sync
-   *   kitchen.confirm
-   *   kitchen.status
-   *   kitchen.serve
-   *
-   * No Kitchen polling is required once the frontend uses the socket.
    */
+
   /* ==========================================================================
    * POST /kitchen/orders/:orderId/confirm
-   *
-   * pending -> confirmed
    * ======================================================================== */
 
   app.post(
     "/kitchen/orders/:orderId/confirm",
-    async (
-      request,
-      reply,
-    ) => {
+    async (request, reply) => {
       try {
-        const { user } =
-          await getAuthenticatedUser(
-            request,
-          );
+        const { user } = await getAuthenticatedUser(request);
 
-        const {
-          restaurant,
-        } =
-          await getUserRestaurant(
-            user.id,
-          );
+        const { restaurant } = await getUserRestaurant(user.id);
 
-        const supabase =
-          getSupabase();
+        const supabase = getSupabase();
 
-        const {
-          orderId,
-        } =
-          request.params as OrderParams;
+        const { orderId } = request.params as OrderParams;
 
-        const {
-          branch_id: branchId,
-        } =
+        const { branch_id: branchId } =
           (request.query ?? {}) as BranchQuery;
 
-        await validateBranch(
+        const branch = await validateBranch(
           supabase,
           restaurant.id,
           branchId,
@@ -713,25 +750,13 @@ export async function kitchenRoutes(
         const {
           data: order,
           error,
-        } =
-          await supabase
-            .from("orders")
-            .select(
-              ORDER_WITH_ITEMS_SELECT,
-            )
-            .eq(
-              "id",
-              orderId,
-            )
-            .eq(
-              "restaurant_id",
-              restaurant.id,
-            )
-            .eq(
-              "branch_id",
-              branchId,
-            )
-            .maybeSingle();
+        } = await supabase
+          .from("orders")
+          .select(ORDER_WITH_ITEMS_SELECT)
+          .eq("id", orderId)
+          .eq("restaurant_id", restaurant.id)
+          .eq("branch_id", branch.id)
+          .maybeSingle();
 
         if (error) {
           return errorResponse(
@@ -771,37 +796,20 @@ export async function kitchenRoutes(
         }
 
         const {
-          data:
-            updatedOrder,
-          error:
-            updateError,
-        } =
-          await supabase
-            .from("orders")
-            .update({
-              status:
-                "confirmed",
+          data: updatedOrder,
+          error: updateError,
+        } = await supabase
+          .from("orders")
+          .update({
+            status: "confirmed",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", order.id)
+          .eq("status", "pending")
+          .select(ORDER_WITH_ITEMS_SELECT)
+          .single();
 
-              updated_at:
-                new Date().toISOString(),
-            })
-            .eq(
-              "id",
-              order.id,
-            )
-            .eq(
-              "status",
-              "pending",
-            )
-            .select(
-              ORDER_WITH_ITEMS_SELECT,
-            )
-            .single();
-
-        if (
-          updateError ||
-          !updatedOrder
-        ) {
+        if (updateError || !updatedOrder) {
           return errorResponse(
             reply,
             409,
@@ -813,27 +821,26 @@ export async function kitchenRoutes(
 
         const kitchenEvent = {
           type: "order.confirmed",
-          branch_id: branchId,
+          branch_id: branch.id,
           order: updatedOrder,
-          kot: buildKOT(updatedOrder, restaurant.name),
-        } as const;
+          kot: buildKOT(
+            updatedOrder,
+            restaurant.name,
+          ),
+        } satisfies Parameters<
+          typeof broadcastKitchenOrderEvent
+        >[1];
 
         broadcastKitchenOrderEvent(
-          branchId!,
+          branch.id,
           kitchenEvent,
         );
 
         return reply.send({
           success: true,
-
-          message:
-            "Order sent to kitchen.",
-
-          order:
-            updatedOrder,
-
-          kot:
-            kitchenEvent.kot,
+          message: "Order sent to kitchen.",
+          order: updatedOrder,
+          kot: kitchenEvent.kot,
         });
       } catch (error: any) {
         request.log.error(
@@ -858,70 +865,39 @@ export async function kitchenRoutes(
 
   app.get(
     "/kitchen/orders",
-    async (
-      request,
-      reply,
-    ) => {
+    async (request, reply) => {
       try {
-        const { user } =
-          await getAuthenticatedUser(
-            request,
-          );
+        const { user } = await getAuthenticatedUser(request);
 
-        const {
-          restaurant,
-        } =
-          await getUserRestaurant(
-            user.id,
-          );
+        const { restaurant } = await getUserRestaurant(user.id);
 
-        const supabase =
-          getSupabase();
+        const supabase = getSupabase();
 
-        const query =
-          request.query as BranchQuery;
+        const query = request.query as BranchQuery;
 
-        const branch =
-          await validateBranch(
-            supabase,
-            restaurant.id,
-            query.branch_id,
-          );
-
-        const builder =
-          supabase
-            .from("orders")
-            .select(
-              ORDER_WITH_ITEMS_SELECT,
-            )
-            .eq(
-              "restaurant_id",
-              restaurant.id,
-            )
-            .eq(
-              "branch_id",
-              branch.id,
-            )
-            .in(
-              "status",
-              [
-                "confirmed",
-                "preparing",
-                "ready",
-                "served",
-              ],
-            );
+        const branch = await validateBranch(
+          supabase,
+          restaurant.id,
+          query.branch_id,
+        );
 
         const {
           data: orders,
           error,
-        } =
-          await builder.order(
-            "created_at",
-            {
-              ascending: true,
-            },
-          );
+        } = await supabase
+          .from("orders")
+          .select(ORDER_WITH_ITEMS_SELECT)
+          .eq("restaurant_id", restaurant.id)
+          .eq("branch_id", branch.id)
+          .in("status", [
+            "confirmed",
+            "preparing",
+            "ready",
+            "served",
+          ])
+          .order("created_at", {
+            ascending: true,
+          });
 
         if (error) {
           return errorResponse(
@@ -934,8 +910,7 @@ export async function kitchenRoutes(
 
         return reply.send({
           success: true,
-          orders:
-            orders ?? [],
+          orders: orders ?? [],
         });
       } catch (error: any) {
         request.log.error(
@@ -956,63 +931,38 @@ export async function kitchenRoutes(
 
   /* ==========================================================================
    * PATCH /kitchen/orders/:orderId/status
-   *
-   * confirmed -> preparing
-   * preparing -> ready
    * ======================================================================== */
 
   app.patch(
     "/kitchen/orders/:orderId/status",
-    async (
-      request,
-      reply,
-    ) => {
+    async (request, reply) => {
       try {
-        const { user } =
-          await getAuthenticatedUser(
-            request,
-          );
+        const { user } = await getAuthenticatedUser(request);
 
-        const {
-          restaurant,
-        } =
-          await getUserRestaurant(
-            user.id,
-          );
+        const { restaurant } = await getUserRestaurant(user.id);
 
-        const supabase =
-          getSupabase();
+        const supabase = getSupabase();
 
-        const {
-          orderId,
-        } =
-          request.params as OrderParams;
+        const { orderId } = request.params as OrderParams;
 
-        const {
-          branch_id: branchId,
-        } =
+        const { branch_id: branchId } =
           (request.query ?? {}) as BranchQuery;
 
-        await validateBranch(
+        const branch = await validateBranch(
           supabase,
           restaurant.id,
           branchId,
         );
 
-        const body =
-          (request.body ??
-            {}) as {
-            status?: "preparing" | "ready";
-          };
+        const body = (request.body ?? {}) as {
+          status?: "preparing" | "ready";
+        };
 
-        const nextStatus =
-          body.status;
+        const nextStatus = body.status;
 
         if (
-          nextStatus !==
-            "preparing" &&
-          nextStatus !==
-            "ready"
+          nextStatus !== "preparing" &&
+          nextStatus !== "ready"
         ) {
           return errorResponse(
             reply,
@@ -1024,25 +974,13 @@ export async function kitchenRoutes(
         const {
           data: order,
           error,
-        } =
-          await supabase
-            .from("orders")
-            .select(
-              ORDER_SELECT,
-            )
-            .eq(
-              "id",
-              orderId,
-            )
-            .eq(
-              "restaurant_id",
-              restaurant.id,
-            )
-            .eq(
-              "branch_id",
-              branchId,
-            )
-            .maybeSingle();
+        } = await supabase
+          .from("orders")
+          .select(ORDER_SELECT)
+          .eq("id", orderId)
+          .eq("restaurant_id", restaurant.id)
+          .eq("branch_id", branch.id)
+          .maybeSingle();
 
         if (error) {
           return errorResponse(
@@ -1062,18 +1000,10 @@ export async function kitchenRoutes(
         }
 
         const valid =
-          (
-            order.status ===
-              "confirmed" &&
-            nextStatus ===
-              "preparing"
-          ) ||
-          (
-            order.status ===
-              "preparing" &&
-            nextStatus ===
-              "ready"
-          );
+          (order.status === "confirmed" &&
+            nextStatus === "preparing") ||
+          (order.status === "preparing" &&
+            nextStatus === "ready");
 
         if (!valid) {
           return errorResponse(
@@ -1084,37 +1014,20 @@ export async function kitchenRoutes(
         }
 
         const {
-          data:
-            updatedOrder,
-          error:
-            updateError,
-        } =
-          await supabase
-            .from("orders")
-            .update({
-              status:
-                nextStatus,
+          data: updatedOrder,
+          error: updateError,
+        } = await supabase
+          .from("orders")
+          .update({
+            status: nextStatus,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", order.id)
+          .eq("status", order.status)
+          .select(ORDER_WITH_ITEMS_SELECT)
+          .single();
 
-              updated_at:
-                new Date().toISOString(),
-            })
-            .eq(
-              "id",
-              order.id,
-            )
-            .eq(
-              "status",
-              order.status,
-            )
-            .select(
-              ORDER_WITH_ITEMS_SELECT,
-            )
-            .single();
-
-        if (
-          updateError ||
-          !updatedOrder
-        ) {
+        if (updateError || !updatedOrder) {
           return errorResponse(
             reply,
             409,
@@ -1124,29 +1037,31 @@ export async function kitchenRoutes(
           );
         }
 
+        const eventType: KitchenEventType =
+          nextStatus === "preparing"
+            ? "order.preparing"
+            : "order.ready";
+
+        const kitchenEvent = {
+          type: eventType,
+          branch_id: branch.id,
+          order: updatedOrder,
+        } satisfies Parameters<
+          typeof broadcastKitchenOrderEvent
+        >[1];
+
         broadcastKitchenOrderEvent(
-          branchId!,
-          {
-            type:
-              nextStatus === "preparing"
-                ? "order.preparing"
-                : "order.ready",
-            branch_id: branchId,
-            order: updatedOrder,
-          },
+          branch.id,
+          kitchenEvent,
         );
 
         return reply.send({
           success: true,
-
           message:
-            nextStatus ===
-            "preparing"
+            nextStatus === "preparing"
               ? "Order is now being prepared."
               : "Order is ready for pickup.",
-
-          order:
-            updatedOrder,
+          order: updatedOrder,
         });
       } catch (error: any) {
         request.log.error(
@@ -1167,44 +1082,24 @@ export async function kitchenRoutes(
 
   /* ==========================================================================
    * GET /kitchen/orders/:orderId/kot
-   *
-   * Returns a print-ready KOT payload. Printing itself stays in the browser
-   * because the backend cannot silently print to a local thermal printer.
    * ======================================================================== */
 
   app.get(
     "/kitchen/orders/:orderId/kot",
-    async (
-      request,
-      reply,
-    ) => {
+    async (request, reply) => {
       try {
-        const { user } =
-          await getAuthenticatedUser(
-            request,
-          );
+        const { user } = await getAuthenticatedUser(request);
 
-        const {
-          restaurant,
-        } =
-          await getUserRestaurant(
-            user.id,
-          );
+        const { restaurant } = await getUserRestaurant(user.id);
 
-        const supabase =
-          getSupabase();
+        const supabase = getSupabase();
 
-        const {
-          orderId,
-        } =
-          request.params as OrderParams;
+        const { orderId } = request.params as OrderParams;
 
-        const {
-          branch_id: branchId,
-        } =
+        const { branch_id: branchId } =
           (request.query ?? {}) as BranchQuery;
 
-        await validateBranch(
+        const branch = await validateBranch(
           supabase,
           restaurant.id,
           branchId,
@@ -1213,25 +1108,13 @@ export async function kitchenRoutes(
         const {
           data: order,
           error,
-        } =
-          await supabase
-            .from("orders")
-            .select(
-              ORDER_WITH_ITEMS_SELECT,
-            )
-            .eq(
-              "id",
-              orderId,
-            )
-            .eq(
-              "restaurant_id",
-              restaurant.id,
-            )
-            .eq(
-              "branch_id",
-              branchId,
-            )
-            .maybeSingle();
+        } = await supabase
+          .from("orders")
+          .select(ORDER_WITH_ITEMS_SELECT)
+          .eq("id", orderId)
+          .eq("restaurant_id", restaurant.id)
+          .eq("branch_id", branch.id)
+          .maybeSingle();
 
         if (error) {
           return errorResponse(
@@ -1252,11 +1135,10 @@ export async function kitchenRoutes(
 
         return reply.send({
           success: true,
-          kot:
-            buildKOT(
-              order,
-              restaurant.name,
-            ),
+          kot: buildKOT(
+            order,
+            restaurant.name,
+          ),
         });
       } catch (error: any) {
         request.log.error(
@@ -1267,8 +1149,7 @@ export async function kitchenRoutes(
         return errorResponse(
           reply,
           error?.statusCode ?? 500,
-          error?.message ??
-            "Unable to load KOT.",
+          error?.message ?? "Unable to load KOT.",
           error,
         );
       }
@@ -1277,43 +1158,24 @@ export async function kitchenRoutes(
 
   /* ==========================================================================
    * POST /kitchen/orders/:orderId/serve
-   *
-   * ready -> served
    * ======================================================================== */
 
   app.post(
     "/kitchen/orders/:orderId/serve",
-    async (
-      request,
-      reply,
-    ) => {
+    async (request, reply) => {
       try {
-        const { user } =
-          await getAuthenticatedUser(
-            request,
-          );
+        const { user } = await getAuthenticatedUser(request);
 
-        const {
-          restaurant,
-        } =
-          await getUserRestaurant(
-            user.id,
-          );
+        const { restaurant } = await getUserRestaurant(user.id);
 
-        const supabase =
-          getSupabase();
+        const supabase = getSupabase();
 
-        const {
-          orderId,
-        } =
-          request.params as OrderParams;
+        const { orderId } = request.params as OrderParams;
 
-        const {
-          branch_id: branchId,
-        } =
+        const { branch_id: branchId } =
           (request.query ?? {}) as BranchQuery;
 
-        await validateBranch(
+        const branch = await validateBranch(
           supabase,
           restaurant.id,
           branchId,
@@ -1322,25 +1184,13 @@ export async function kitchenRoutes(
         const {
           data: order,
           error,
-        } =
-          await supabase
-            .from("orders")
-            .select(
-              ORDER_SELECT,
-            )
-            .eq(
-              "id",
-              orderId,
-            )
-            .eq(
-              "restaurant_id",
-              restaurant.id,
-            )
-            .eq(
-              "branch_id",
-              branchId,
-            )
-            .maybeSingle();
+        } = await supabase
+          .from("orders")
+          .select(ORDER_SELECT)
+          .eq("id", orderId)
+          .eq("restaurant_id", restaurant.id)
+          .eq("branch_id", branch.id)
+          .maybeSingle();
 
         if (error) {
           return errorResponse(
@@ -1359,8 +1209,6 @@ export async function kitchenRoutes(
           );
         }
 
-        // Make the endpoint idempotent. If the kitchen screen retries
-        // after a successful request, do not turn that into an error.
         if (order.status === "served") {
           return reply.send({
             success: true,
@@ -1378,37 +1226,20 @@ export async function kitchenRoutes(
         }
 
         const {
-          data:
-            servedOrder,
-          error:
-            updateError,
-        } =
-          await supabase
-            .from("orders")
-            .update({
-              status:
-                "served",
+          data: servedOrder,
+          error: updateError,
+        } = await supabase
+          .from("orders")
+          .update({
+            status: "served",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", order.id)
+          .eq("status", "ready")
+          .select(ORDER_WITH_ITEMS_SELECT)
+          .single();
 
-              updated_at:
-                new Date().toISOString(),
-            })
-            .eq(
-              "id",
-              order.id,
-            )
-            .eq(
-              "status",
-              "ready",
-            )
-            .select(
-              ORDER_WITH_ITEMS_SELECT,
-            )
-            .single();
-
-        if (
-          updateError ||
-          !servedOrder
-        ) {
+        if (updateError || !servedOrder) {
           return errorResponse(
             reply,
             409,
@@ -1418,29 +1249,27 @@ export async function kitchenRoutes(
           );
         }
 
+        const kitchenEvent = {
+          type: "order.served",
+          branch_id: branch.id,
+          order: servedOrder,
+        } satisfies Parameters<
+          typeof broadcastKitchenOrderEvent
+        >[1];
+
         broadcastKitchenOrderEvent(
-          branchId!,
-          {
-            type: "order.served",
-            branch_id: branchId,
-            order: servedOrder,
-          },
+          branch.id,
+          kitchenEvent,
         );
 
         return reply.send({
           success: true,
-
-          message:
-            "Order served successfully.",
-
-          order:
+          message: "Order served successfully.",
+          order: servedOrder,
+          kot: buildKOT(
             servedOrder,
-
-          kot:
-            buildKOT(
-              servedOrder,
-              restaurant.name,
-            ),
+            restaurant.name,
+          ),
         });
       } catch (error: any) {
         request.log.error(
@@ -1451,17 +1280,15 @@ export async function kitchenRoutes(
         return errorResponse(
           reply,
           500,
-          error?.message ??
-            "Unable to serve order.",
+          error?.message ?? "Unable to serve order.",
           error,
         );
       }
     },
   );
+
   /* ==========================================================================
    * GET /settings/kitchen
-   *
-   * Branch-specific KOT printing settings.
    * ======================================================================== */
 
   app.get(
@@ -1471,20 +1298,13 @@ export async function kitchenRoutes(
         const { user } = await getAuthenticatedUser(request);
 
         const { restaurant } = await getUserRestaurant(user.id);
+
         const supabase = getSupabase();
 
         const { branch_id: branchId } =
           (request.query ?? {}) as BranchQuery;
 
-        if (!branchId) {
-          return errorResponse(
-            reply,
-            400,
-            "branch_id is required.",
-          );
-        }
-
-        await validateBranch(
+        const branch = await validateBranch(
           supabase,
           restaurant.id,
           branchId,
@@ -1505,7 +1325,7 @@ export async function kitchenRoutes(
             created_at,
             updated_at
           `)
-          .eq("branch_id", branchId)
+          .eq("branch_id", branch.id)
           .eq("restaurant_id", restaurant.id)
           .maybeSingle();
 
@@ -1525,7 +1345,7 @@ export async function kitchenRoutes(
           } = await supabase
             .from("branch_kitchen_settings")
             .insert({
-              branch_id: branchId,
+              branch_id: branch.id,
               restaurant_id: restaurant.id,
             })
             .select(`
@@ -1578,8 +1398,6 @@ export async function kitchenRoutes(
 
   /* ==========================================================================
    * PATCH /settings/kitchen
-   *
-   * Saves branch-specific KOT printing settings.
    * ======================================================================== */
 
   app.patch(
@@ -1589,32 +1407,24 @@ export async function kitchenRoutes(
         const { user } = await getAuthenticatedUser(request);
 
         const { restaurant } = await getUserRestaurant(user.id);
+
         const supabase = getSupabase();
 
         const { branch_id: branchId } =
           (request.query ?? {}) as BranchQuery;
 
-        if (!branchId) {
-          return errorResponse(
-            reply,
-            400,
-            "branch_id is required.",
-          );
-        }
-
-        await validateBranch(
+        const branch = await validateBranch(
           supabase,
           restaurant.id,
           branchId,
         );
 
-        const body =
-          (request.body ?? {}) as {
-            auto_print_kot?: boolean;
-            manual_print_kot?: boolean;
-            kot_copies?: number;
-            print_preview?: boolean;
-          };
+        const body = (request.body ?? {}) as {
+          auto_print_kot?: boolean;
+          manual_print_kot?: boolean;
+          kot_copies?: number;
+          print_preview?: boolean;
+        };
 
         const update: {
           auto_print_kot?: boolean;
@@ -1624,13 +1434,15 @@ export async function kitchenRoutes(
         } = {};
 
         if (body.auto_print_kot !== undefined) {
-          update.auto_print_kot =
-            Boolean(body.auto_print_kot);
+          update.auto_print_kot = Boolean(
+            body.auto_print_kot,
+          );
         }
 
         if (body.manual_print_kot !== undefined) {
-          update.manual_print_kot =
-            Boolean(body.manual_print_kot);
+          update.manual_print_kot = Boolean(
+            body.manual_print_kot,
+          );
         }
 
         if (body.kot_copies !== undefined) {
@@ -1652,8 +1464,9 @@ export async function kitchenRoutes(
         }
 
         if (body.print_preview !== undefined) {
-          update.print_preview =
-            Boolean(body.print_preview);
+          update.print_preview = Boolean(
+            body.print_preview,
+          );
         }
 
         const {
@@ -1663,7 +1476,7 @@ export async function kitchenRoutes(
           .from("branch_kitchen_settings")
           .upsert(
             {
-              branch_id: branchId,
+              branch_id: branch.id,
               restaurant_id: restaurant.id,
               ...update,
             },
@@ -1713,5 +1526,4 @@ export async function kitchenRoutes(
       }
     },
   );
-
 }

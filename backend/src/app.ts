@@ -34,19 +34,31 @@ export function buildApp() {
     prefix: "/api/v1",
   });
 
+
   app.setErrorHandler((error, request, reply) => {
     request.log.error(error);
 
-    return reply.status(error.statusCode ?? 500).send({
+    const statusCode =
+      error &&
+      typeof error === "object" &&
+      "statusCode" in error &&
+      typeof error.statusCode === "number"
+        ? error.statusCode
+        : 500;
+
+    const message =
+      statusCode < 500 && error instanceof Error
+        ? error.message
+        : "Internal server error";
+
+    return reply.status(statusCode).send({
       success: false,
       error: {
-        message:
-          error.statusCode && error.statusCode < 500
-            ? error.message
-            : "Internal server error",
+        message,
       },
     });
   });
+
 
   return app;
 }
