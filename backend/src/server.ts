@@ -92,8 +92,6 @@ async function start() {
   }
 }
 
-if (process.env.VERCEL !== "1") {
-  void start();
-}
+void start();
 
 export default buildApp;
