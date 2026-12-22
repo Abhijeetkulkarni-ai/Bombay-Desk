@@ -1,289 +1,330 @@
+
 "use client";
 
+import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight,
   Check,
-  ShieldCheck,
   Sparkles,
-  Users,
+  Utensils,
+  ArrowUpRight,
 } from "lucide-react";
 import Link from "next/link";
-import { motion } from "motion/react";
-
-import {
-  fadeUp,
-  staggerContainer,
-  viewport,
-} from "@/lib/animations";
 
 const benefits = [
-  "12 months completely free",
-  "Every feature included",
-  "Free onboarding & setup",
-  "Founding-member pricing",
+  "Get early access to Bombay Desk",
+  "Be part of the founding restaurant community",
+  "Share feedback as the product evolves",
 ];
 
-export default function FinalCTA() {
+const ease = [0.22, 1, 0.36, 1] as const;
+
+export default function Pricing() {
+  const reduceMotion = useReducedMotion();
+
+  const reveal = {
+    initial: reduceMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 28 },
+    whileInView: { opacity: 1, y: 0 },
+    viewport: { once: true, amount: 0.2 },
+    transition: {
+      duration: reduceMotion ? 0 : 0.8,
+      ease,
+    },
+  };
+
   return (
     <section
-      id="contact"
-      className="relative overflow-hidden bg-[#073b2d] py-24 text-white lg:py-32"
+      id="pricing"
+      className="relative isolate flex min-h-[100svh] flex-col justify-center overflow-hidden px-5 py-20 sm:px-8 lg:py-16"
     >
-      {/* Background */}
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -left-40 top-1/2 h-[520px] w-[520px] -translate-y-1/2 rounded-full bg-[#7ca34c]/10 blur-3xl" />
+      {/* Ambient background */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-48 top-1/3 -z-10 h-[420px] w-[420px] rounded-full bg-[var(--accent-soft)] opacity-50 blur-[120px]"
+      />
 
-        <div className="absolute -right-40 top-[-180px] h-[520px] w-[520px] rounded-full bg-[#b8d77a]/10 blur-3xl" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-48 top-0 -z-10 h-[500px] w-[500px] rounded-full bg-[var(--accent-soft)] opacity-30 blur-[140px]"
+      />
 
-        <div
-          className="absolute inset-0 opacity-[0.035]"
-          style={{
-            backgroundImage:
-              "linear-gradient(rgba(255,255,255,1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,1) 1px, transparent 1px)",
-            backgroundSize: "64px 64px",
-          }}
-        />
-
-        <div className="absolute right-[12%] top-[15%] h-40 w-40 rounded-full border border-white/[0.05]" />
-
-        <div className="absolute right-[15%] top-[19%] h-24 w-24 rounded-full border border-white/[0.04]" />
-
-        <div className="absolute bottom-[12%] left-[10%] h-32 w-32 rounded-full border border-white/[0.04]" />
-      </div>
-
-      <div className="relative mx-auto max-w-[1180px] px-6 lg:px-10">
-        {/* Main CTA */}
+      <div className="mx-auto w-full max-w-7xl">
+        {/* Section introduction */}
         <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={viewport}
-          variants={staggerContainer}
-          className="mx-auto max-w-[920px] text-center"
+          {...reveal}
+          className="mb-8 flex flex-col gap-4 md:mb-9 md:flex-row md:items-end md:justify-between"
         >
-          {/* Badge */}
-          <motion.div
-            variants={fadeUp}
-            className="inline-flex items-center gap-2 rounded-full border border-[#d8e9a5]/15 bg-[#d8e9a5]/10 px-4 py-2"
-          >
-            <Users
-              size={12}
-              className="text-[#c9df91]"
-            />
-
-            <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#dce9b2]">
-              Founding 50 · Limited launch
-            </span>
-          </motion.div>
-
-          {/* Heading */}
-          <motion.h2
-            variants={fadeUp}
-            className="mx-auto mt-7 max-w-[900px] font-serif text-5xl font-medium leading-[0.95] tracking-[-0.06em] sm:text-6xl lg:text-[76px]"
-          >
-            Be one of the
-            <br />
-            <span className="italic text-[#c9df91]">
-              Founding 50.
-            </span>
-          </motion.h2>
-
-          {/* Description */}
-          <motion.p
-            variants={fadeUp}
-            className="mx-auto mt-7 max-w-[620px] text-sm leading-6 text-white/55 sm:text-base sm:leading-7"
-          >
-            Get BOMBAY DESK completely free for your first
-            12 months, with full platform access and setup
-            support included.
-          </motion.p>
-
-          {/* CTA */}
-          <motion.div
-            variants={fadeUp}
-            className="mt-9 flex flex-col items-center justify-center gap-4 sm:flex-row"
-          >
-            <Link
-              href="/register"
-              className="group inline-flex h-13 items-center justify-center gap-2 rounded-full bg-[#dce9b2] px-8 text-sm font-semibold text-[#073b2d] shadow-[0_15px_40px_rgba(0,0,0,0.15)] transition-all duration-300 hover:-translate-y-1 hover:bg-white"
+          <div>
+            <motion.span
+              initial={reduceMotion ? false : { opacity: 0, x: -15 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.6, ease }}
+              className="mb-4 inline-flex items-center gap-2 text-[10px] font-bold tracking-[0.22em] text-[var(--accent)]"
             >
-              Claim Your Founding Spot
+              <Sparkles size={14} />
+              FOUNDING 50
+            </motion.span>
 
-              <ArrowRight
-                size={16}
-                className="transition-transform duration-300 group-hover:translate-x-1"
-              />
-            </Link>
+            <h2 className="max-w-2xl text-3xl font-semibold leading-[1.05] tracking-[-0.055em] text-[var(--ink)] sm:text-4xl lg:text-5xl xl:text-6xl">
+              Help shape a better way to run restaurants.
+            </h2>
+          </div>
 
-            <Link
-              href="/login"
-              className="inline-flex h-13 items-center justify-center rounded-full border border-white/10 px-8 text-sm font-medium text-white/70 transition-all duration-300 hover:border-white/20 hover:bg-white/5 hover:text-white"
-            >
-              Already have an account?
-            </Link>
-          </motion.div>
-
-          {/* Benefits */}
-          <motion.div
-            variants={fadeUp}
-            className="mt-9 flex flex-col items-center justify-center gap-4 sm:flex-row sm:flex-wrap sm:gap-6"
-          >
-            {benefits.map((benefit, index) => (
-              <div
-                key={benefit}
-                className="flex items-center gap-2"
-              >
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#dce9b2]/10">
-                  <Check
-                    size={11}
-                    strokeWidth={2.7}
-                    className="text-[#c9df91]"
-                  />
-                </span>
-
-                <span className="text-xs text-white/45">
-                  {benefit}
-                </span>
-
-                {index < benefits.length - 1 && (
-                  <span className="ml-3 hidden h-1 w-1 rounded-full bg-white/15 sm:block" />
-                )}
-              </div>
-            ))}
-          </motion.div>
+          <p className="max-w-sm text-sm leading-6 text-[var(--muted)] sm:text-base">
+            We’re introducing Bombay Desk with a founding group of
+            restaurants. Be among the first to experience the platform.
+          </p>
         </motion.div>
 
-        {/* Offer card */}
+        {/* Founding membership panel */}
         <motion.div
-          initial={{
-            opacity: 0,
-            y: 24,
-          }}
-          whileInView={{
-            opacity: 1,
-            y: 0,
-          }}
-          viewport={viewport}
+          initial={reduceMotion ? false : { opacity: 0, y: 45, scale: 0.985 }}
+          whileInView={{ opacity: 1, y: 0, scale: 1 }}
+          viewport={{ once: true, amount: 0.12 }}
           transition={{
-            duration: 0.7,
-            delay: 0.15,
-            ease: [0.22, 1, 0.36, 1],
+            duration: reduceMotion ? 0 : 0.95,
+            ease,
           }}
-          className="mx-auto mt-20 max-w-[1000px]"
+          className="group relative overflow-hidden rounded-[var(--radius-3xl)] border border-[var(--border)] bg-[var(--surface)] shadow-[0_30px_100px_rgba(0,0,0,0.16)]"
         >
-          <div className="relative overflow-hidden rounded-[28px] border border-white/[0.08] bg-white/[0.035] p-6 backdrop-blur-sm sm:p-8">
-            <div className="pointer-events-none absolute right-[-80px] top-[-100px] h-64 w-64 rounded-full bg-[#7ca34c]/10 blur-3xl" />
+          {/* Decorative rings */}
+          <motion.div
+            aria-hidden="true"
+            animate={
+              reduceMotion
+                ? undefined
+                : { rotate: 360, scale: [1, 1.04, 1] }
+            }
+            transition={{
+              rotate: { duration: 55, repeat: Infinity, ease: "linear" },
+              scale: { duration: 9, repeat: Infinity, ease: "easeInOut" },
+            }}
+            className="pointer-events-none absolute -right-32 -top-48 h-[520px] w-[520px] rounded-full border border-[var(--border-strong)] opacity-40"
+          />
 
-            <div className="relative flex flex-col gap-7">
-              {/* Top */}
-              <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <div className="inline-flex items-center gap-2 rounded-full border border-[#d8e9a5]/10 bg-[#d8e9a5]/5 px-3 py-1.5">
-                    <Sparkles
-                      size={11}
-                      className="text-[#c9df91]"
-                    />
+          <motion.div
+            aria-hidden="true"
+            animate={reduceMotion ? undefined : { rotate: -360 }}
+            transition={{
+              duration: 65,
+              repeat: Infinity,
+              ease: "linear",
+            }}
+            className="pointer-events-none absolute -right-12 -top-28 h-[360px] w-[360px] rounded-full border border-[var(--border)] opacity-50"
+          />
 
-                    <span className="text-[8px] font-bold uppercase tracking-[0.18em] text-[#c9df91]/75">
-                      Launch offer
-                    </span>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-48 -left-32 h-[420px] w-[420px] rounded-full bg-[var(--accent-soft)] opacity-60 blur-[100px]"
+          />
+
+          <div className="relative grid gap-9 p-6 sm:p-9 lg:grid-cols-[1.1fr_0.9fr] lg:gap-12 lg:p-10 xl:p-12">
+            {/* Main content */}
+            <div className="flex flex-col justify-between">
+              <div>
+                {/* Brand */}
+                <motion.div
+                  initial={reduceMotion ? false : { opacity: 0, y: 15 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.65, delay: 0.15, ease }}
+                  className="mb-8 flex items-center gap-3"
+                >
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--accent)]">
+                    <Utensils size={19} />
                   </div>
 
-                  <h3 className="mt-4 font-serif text-3xl tracking-[-0.04em] text-white/90 sm:text-4xl">
-                    Your first year is on us.
-                  </h3>
-
-                  <p className="mt-2 max-w-[560px] text-xs leading-5 text-white/35">
-                    The first 50 restaurants receive complete
-                    BOMBAY DESK access for 12 months, plus onboarding,
-                    menu setup and staff setup.
-                  </p>
-                </div>
-
-                <div className="shrink-0 sm:text-right">
-                  <div className="font-serif text-5xl font-semibold tracking-[-0.07em] text-white">
-                    ₹0
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--ink)]">
+                      Bombay Desk
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-[var(--muted)]">
+                      Restaurant operating system
+                    </p>
                   </div>
+                </motion.div>
 
-                  <p className="mt-1 text-[10px] text-white/30">
-                    first 12 months
-                  </p>
-                </div>
-              </div>
+                <p className="mb-3 text-[10px] font-bold tracking-[0.2em] text-[var(--accent)]">
+                  THE FOUNDING EDITION
+                </p>
 
-              {/* Benefits */}
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {[
-                  "12 months free",
-                  "All features included",
-                  "Free onboarding",
-                  "Free menu setup",
-                  "Free staff setup",
-                  "Founding-member pricing",
-                ].map((item) => (
-                  <div
-                    key={item}
-                    className="flex items-center gap-2 rounded-xl border border-white/[0.05] bg-white/[0.02] px-3.5 py-3"
+                {/* Animated number */}
+                <div className="flex items-end gap-4">
+                  <motion.span
+                    initial={
+                      reduceMotion
+                        ? false
+                        : { opacity: 0, scale: 0.65, y: 25 }
+                    }
+                    whileInView={{ opacity: 1, scale: 1, y: 0 }}
+                    viewport={{ once: true }}
+                    transition={{
+                      duration: 0.9,
+                      delay: 0.2,
+                      ease,
+                    }}
+                    className="text-[6.5rem] font-semibold leading-[0.85] tracking-[-0.1em] text-[var(--ink)] sm:text-[8rem] lg:text-[7rem] xl:text-[8rem]"
                   >
-                    <Check
-                      size={12}
-                      className="shrink-0 text-[#c9df91]"
-                    />
+                    50
+                  </motion.span>
 
-                    <span className="text-[10px] text-white/45">
-                      {item}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Bottom */}
-              <div className="flex flex-col gap-4 border-t border-white/[0.06] pt-6 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck
-                    size={15}
-                    className="text-[#c9df91]"
-                  />
-
-                  <span className="text-xs text-white/40">
-                    Limited to the first 50 restaurants
-                  </span>
+                  <motion.span
+                    initial={reduceMotion ? false : { opacity: 0, x: 15 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.6, delay: 0.45, ease }}
+                    className="mb-2 max-w-20 text-xs leading-5 text-[var(--muted)]"
+                  >
+                    founding restaurants
+                  </motion.span>
                 </div>
 
+                <motion.h3
+                  initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.7, delay: 0.25, ease }}
+                  className="mt-6 max-w-lg text-2xl font-semibold leading-tight tracking-[-0.045em] text-[var(--ink)] sm:text-3xl xl:text-4xl"
+                >
+                  Your restaurant could be part of the beginning.
+                </motion.h3>
+
+                <motion.p
+                  initial={reduceMotion ? false : { opacity: 0, y: 15 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.7, delay: 0.35, ease }}
+                  className="mt-4 max-w-lg text-sm leading-6 text-[var(--muted)]"
+                >
+                  Join us as we bring everyday restaurant operations
+                  into one connected workspace. Explore early access
+                  and founding membership details with our team.
+                </motion.p>
+              </div>
+
+              {/* CTA */}
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.7, delay: 0.45, ease }}
+                className="mt-8"
+              >
                 <Link
                   href="/register"
-                  className="group inline-flex items-center justify-center gap-2 rounded-full border border-[#dce9b2]/20 bg-[#dce9b2]/10 px-6 py-3 text-xs font-semibold text-[#dce9b2] transition-all duration-300 hover:-translate-y-0.5 hover:border-[#dce9b2]/40 hover:bg-[#dce9b2] hover:text-[#073b2d]"
+                  className="group/btn inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-[var(--accent)] px-6 text-sm font-semibold text-[var(--accent-foreground)] transition-all duration-300 hover:-translate-y-1 hover:bg-[var(--accent-hover)] hover:shadow-[0_12px_35px_rgba(217,83,56,0.2)]"
                 >
-                  Get Started
+                  Join the Founding 50
 
                   <ArrowRight
-                    size={14}
-                    className="transition-transform duration-300 group-hover:translate-x-1"
+                    size={16}
+                    className="transition-transform duration-300 group-hover/btn:translate-x-1"
                   />
                 </Link>
-              </div>
+
+                <p className="mt-3 text-[10px] text-[var(--subtle)]">
+                  Launch pricing and membership details available on request.
+                </p>
+              </motion.div>
+            </div>
+
+            {/* Benefits panel */}
+            <div className="relative flex flex-col justify-center">
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, y: 25 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{
+                  duration: 0.8,
+                  delay: 0.25,
+                  ease,
+                }}
+                className="rounded-[var(--radius-2xl)] border border-[var(--border)] bg-[var(--surface-raised)] p-5 sm:p-7"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-[10px] font-bold tracking-[0.2em] text-[var(--accent)]">
+                    WHY JOIN EARLY?
+                  </p>
+
+                  <ArrowUpRight
+                    size={16}
+                    className="text-[var(--muted)]"
+                  />
+                </div>
+
+                <div className="mt-7 space-y-6">
+                  {benefits.map((benefit, index) => (
+                    <motion.div
+                      key={benefit}
+                      initial={
+                        reduceMotion
+                          ? false
+                          : { opacity: 0, x: 25 }
+                      }
+                      whileInView={{ opacity: 1, x: 0 }}
+                      viewport={{ once: true }}
+                      transition={{
+                        duration: 0.6,
+                        delay: reduceMotion ? 0 : 0.4 + index * 0.15,
+                        ease,
+                      }}
+                      className="group/item flex items-start gap-3"
+                    >
+                      <motion.div
+                        initial={reduceMotion ? false : { scale: 0 }}
+                        whileInView={{ scale: 1 }}
+                        viewport={{ once: true }}
+                        transition={{
+                          duration: 0.45,
+                          delay: reduceMotion ? 0 : 0.55 + index * 0.15,
+                          ease,
+                        }}
+                        className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--accent)]/20 bg-[var(--accent-soft)] text-[var(--accent)] transition-colors duration-300 group-hover/item:bg-[var(--accent)] group-hover/item:text-[var(--accent-foreground)]"
+                      >
+                        <Check size={14} strokeWidth={2.5} />
+                      </motion.div>
+
+                      <p className="pt-1 text-sm leading-6 text-[var(--ink-secondary)]">
+                        {benefit}
+                      </p>
+                    </motion.div>
+                  ))}
+                </div>
+
+                <div className="mt-8 border-t border-[var(--border)] pt-5">
+                  <p className="text-xs leading-6 text-[var(--muted)]">
+                    Built around the realities of restaurant service,
+                    not another layer of complexity.
+                  </p>
+                </div>
+              </motion.div>
+
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0 }}
+                whileInView={{ opacity: 1 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.8, delay: 0.7 }}
+                className="mt-5 flex items-center justify-between px-2 text-[9px] font-medium tracking-[0.16em] text-[var(--subtle)]"
+              >
+                <span>BUILT FOR RESTAURANTS</span>
+                <span>BEYOND THE ORDER</span>
+              </motion.div>
             </div>
           </div>
         </motion.div>
 
-        {/* Bottom note */}
-        <motion.p
-          initial={{
-            opacity: 0,
-          }}
-          whileInView={{
-            opacity: 1,
-          }}
-          viewport={viewport}
-          transition={{
-            duration: 0.6,
-            delay: 0.25,
-          }}
-          className="mt-7 text-center text-[10px] text-white/25"
+        {/* Bottom signature */}
+        <motion.div
+          initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.7, delay: 0.2, ease }}
+          className="mt-6 flex items-center justify-between text-[9px] font-medium tracking-[0.16em] text-[var(--subtle)]"
         >
-          Founding 50 is a limited launch offer. First-year
-          access is completely free, with founding-member pricing
-          available after the promotional period.
-        </motion.p>
+          <span>MADE FOR THE PEOPLE BEHIND EVERY SERVICE</span>
+          <span className="hidden sm:block">BOMBAY DESK</span>
+        </motion.div>
       </div>
     </section>
   );

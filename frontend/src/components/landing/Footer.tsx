@@ -1,195 +1,119 @@
 "use client";
 
-import {
-  ArrowUpRight,
-  ChefHat,
-  Mail,
-} from "lucide-react";
+import { ArrowUpRight, Mail } from "lucide-react";
 import Link from "next/link";
 import { motion } from "motion/react";
+import { BombayDeskLogo } from "@/components/brand/bombay-desk-logoi";
 
-const footerLinks = {
+const FOOTER_LINKS = {
   product: [
     { label: "POS", href: "#product" },
-    { label: "Tables", href: "#features" },
-    { label: "Kitchen", href: "#features" },
-    { label: "Inventory", href: "#features" },
-    { label: "Reports", href: "#features" },
+    { label: "Tables", href: "#platform" },
+    { label: "Kitchen", href: "#platform" },
+    { label: "Inventory", href: "#platform" },
+    { label: "Reports", href: "#platform" },
   ],
-
   company: [
-    { label: "Features", href: "#features" },
-    { label: "How it works", href: "#how-it-works" },
+    { label: "Features", href: "#platform" },
+    { label: "How it works", href: "#workflows" },
     { label: "Pricing", href: "#pricing" },
-    { label: "Contact", href: "#contact" },
+    { label: "Contact", href: "#cta" },
   ],
-
   account: [
     { label: "Sign in", href: "/login" },
     { label: "Create account", href: "/register" },
   ],
-};
+} as const;
 
 export default function Footer() {
   return (
-    <footer className="relative overflow-hidden bg-[#052f25] text-white">
-      {/* Background */}
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -right-40 -top-40 h-[420px] w-[420px] rounded-full bg-[#7ca34c]/8 blur-3xl" />
-
-        <div className="absolute -bottom-52 -left-40 h-[480px] w-[480px] rounded-full bg-[#7ca34c]/6 blur-3xl" />
-
-        <div
-          className="absolute inset-0 opacity-[0.025]"
-          style={{
-            backgroundImage:
-              "linear-gradient(rgba(255,255,255,1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,1) 1px, transparent 1px)",
-            backgroundSize: "64px 64px",
-          }}
-        />
+    <footer className="relative overflow-hidden border-t border-[var(--border)] bg-[var(--surface)] font-sans text-[var(--ink)]">
+      {/* Subtle Ambient Glow */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <div className="absolute -right-40 -top-40 h-[380px] w-[380px] rounded-full bg-[var(--accent-soft)] opacity-35 blur-3xl" />
       </div>
 
-      <div className="relative mx-auto max-w-[1180px] px-6 lg:px-10">
+      <div className="relative mx-auto max-w-[var(--content-max-width)] px-4 sm:px-6 lg:px-8">
         {/* Main Footer */}
-        <div className="border-b border-white/[0.08] py-16 lg:py-20">
-          <div className="grid gap-14 lg:grid-cols-[1.5fr_2fr] lg:gap-20">
-            {/* Brand */}
+        <div className="border-b border-[var(--border)] py-14 lg:py-16">
+          <div className="grid gap-12 lg:grid-cols-[1.4fr_2fr] lg:gap-16">
+            {/* Brand Column */}
             <motion.div
-              initial={{
-                opacity: 0,
-                y: 18,
-              }}
-              whileInView={{
-                opacity: 1,
-                y: 0,
-              }}
-              viewport={{
-                once: true,
-                amount: 0.2,
-              }}
-              transition={{
-                duration: 0.6,
-              }}
+              initial={{ opacity: 0, y: 14 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.5 }}
             >
-              {/* Logo */}
-              <Link
-                href="/"
-                className="group inline-flex items-center gap-3"
-              >
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#cfe86d] text-[#063b2c]">
-                <ChefHat size={24} />
-              </div>
-
-                <span>
-                  <span className="block font-serif text-xl font-semibold tracking-[-0.04em]">
-                    BOMBAY DESK
-                  </span>
-
-                  <span className="mt-0.5 block text-[8px] font-medium uppercase tracking-[0.2em] text-white/35">
-                    Restaurant Management Platform
-                  </span>
-                </span>
+              <Link href="/" className="inline-flex items-center">
+                <BombayDeskLogo size={38} showName showSubtitle />
               </Link>
 
-              {/* Description */}
-              <p className="mt-7 max-w-[390px] text-sm leading-6 text-white/40">
-                The smarter way to run your restaurant. Manage your
-                daily operations from one connected platform.
+              <p className="mt-5 max-w-[360px] text-sm leading-relaxed text-[var(--muted)]">
+                The smarter way to run your restaurant. Manage orders, tables,
+                kitchen operations, and billing from one connected platform.
               </p>
 
-              {/* Launch Offer */}
-              <div className="mt-7 inline-flex items-center gap-2 rounded-full border border-[#d8e9a5]/10 bg-[#d8e9a5]/5 px-3.5 py-2">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#c9df91]" />
-
-                <span className="text-[9px] font-semibold uppercase tracking-[0.15em] text-[#c9df91]/75">
-                  First year free
+              {/* Launch Offer Pill */}
+              <div className="mt-6 inline-flex items-center gap-2 rounded-[var(--radius-badge)] border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--ok)]" />
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-secondary)]">
+                  Founding 50 · First year free
                 </span>
               </div>
 
-              {/* Socials */}
-              <div className="mt-8 flex items-center gap-2">
-                {/* Instagram */}
-                <SocialLink
-                  href="#"
-                  label="Instagram"
-                >
+              {/* Social Links */}
+              <div className="mt-6 flex items-center gap-2">
+                <SocialLink href="#" label="Instagram">
                   <InstagramIcon />
                 </SocialLink>
 
-                {/* LinkedIn */}
-                <SocialLink
-                  href="#"
-                  label="LinkedIn"
-                >
-                  <span className="text-[10px] font-bold tracking-[-0.04em]">
+                <SocialLink href="#" label="LinkedIn">
+                  <span className="text-[11px] font-bold tracking-tight">
                     in
                   </span>
                 </SocialLink>
 
-                {/* X */}
-                <SocialLink
-                  href="#"
-                  label="X"
-                >
-                  <span className="text-[13px] font-medium">
-                    𝕏
-                  </span>
+                <SocialLink href="#" label="X">
+                  <span className="text-[13px] font-medium">𝕏</span>
                 </SocialLink>
 
-                {/* Email */}
-                <SocialLink
-                  href="mailto:hello@BOMBAY DESK.com"
-                  label="Email"
-                >
+                <SocialLink href="mailto:hello@bombaydesk.in" label="Email">
                   <Mail size={14} />
                 </SocialLink>
               </div>
             </motion.div>
 
-            {/* Links */}
-            <div className="grid grid-cols-2 gap-10 sm:grid-cols-3">
-              <FooterColumn
-                title="Product"
-                links={footerLinks.product}
-              />
-
-              <FooterColumn
-                title="Company"
-                links={footerLinks.company}
-              />
-
-              <FooterColumn
-                title="Account"
-                links={footerLinks.account}
-              />
+            {/* Link Columns */}
+            <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
+              <FooterColumn title="Product" links={FOOTER_LINKS.product} />
+              <FooterColumn title="Company" links={FOOTER_LINKS.company} />
+              <FooterColumn title="Account" links={FOOTER_LINKS.account} />
             </div>
           </div>
         </div>
 
         {/* Bottom Bar */}
-        <div className="flex flex-col gap-5 py-7 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[10px] text-white/25">
-            © {new Date().getFullYear()} BOMBAY DESK. All rights reserved.
+        <div className="flex flex-col gap-4 py-6 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-[var(--subtle)]">
+            © {new Date().getFullYear()} Bombay Desk. All rights reserved.
           </p>
 
-          <div className="flex flex-wrap items-center gap-5">
+          <div className="flex flex-wrap items-center gap-5 text-xs text-[var(--muted)]">
             <Link
               href="#"
-              className="text-[10px] text-white/30 transition-colors hover:text-white/60"
+              className="transition-colors duration-[var(--transition-fast)] hover:text-[var(--ink)]"
             >
               Privacy
             </Link>
-
             <Link
               href="#"
-              className="text-[10px] text-white/30 transition-colors hover:text-white/60"
+              className="transition-colors duration-[var(--transition-fast)] hover:text-[var(--ink)]"
             >
               Terms
             </Link>
-
             <Link
-              href="#contact"
-              className="text-[10px] text-white/30 transition-colors hover:text-white/60"
+              href="#cta"
+              className="transition-colors duration-[var(--transition-fast)] hover:text-[var(--ink)]"
             >
               Contact
             </Link>
@@ -197,21 +121,14 @@ export default function Footer() {
         </div>
 
         {/* Final Brand Line */}
-        <div className="border-t border-white/[0.05] py-5">
-          <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
-            <p className="text-[9px] uppercase tracking-[0.18em] text-white/15">
-              Built for restaurants
-            </p>
-
-            <div className="flex items-center gap-2 text-[9px] uppercase tracking-[0.15em] text-white/15">
+        <div className="border-t border-[var(--border)] py-4">
+          <div className="flex flex-col items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--subtle)] sm:flex-row">
+            <p>Built for better restaurant operations</p>
+            <div className="flex items-center gap-2 font-mono">
               <span>Simple</span>
-
-              <span className="h-1 w-1 rounded-full bg-white/15" />
-
+              <span className="h-1 w-1 rounded-full bg-[var(--border-strong)]" />
               <span>Connected</span>
-
-              <span className="h-1 w-1 rounded-full bg-white/15" />
-
+              <span className="h-1 w-1 rounded-full bg-[var(--border-strong)]" />
               <span>Smarter</span>
             </div>
           </div>
@@ -221,66 +138,38 @@ export default function Footer() {
   );
 }
 
-/* ─────────────────────────────────────────
-   Footer Column
-───────────────────────────────────────── */
-
 function FooterColumn({
   title,
   links,
 }: {
   title: string;
-  links: {
-    label: string;
-    href: string;
-  }[];
+  links: readonly { label: string; href: string }[];
 }) {
   return (
-    <motion.div
-      initial={{
-        opacity: 0,
-        y: 15,
-      }}
-      whileInView={{
-        opacity: 1,
-        y: 0,
-      }}
-      viewport={{
-        once: true,
-        amount: 0.2,
-      }}
-      transition={{
-        duration: 0.5,
-      }}
-    >
-      <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/30">
+    <div>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--subtle)]">
         {title}
       </p>
 
-      <ul className="mt-5 space-y-3.5">
+      <ul className="mt-4 space-y-3">
         {links.map((link) => (
           <li key={link.label}>
             <Link
               href={link.href}
-              className="group inline-flex items-center gap-1 text-xs text-white/45 transition-colors duration-300 hover:text-white/85"
+              className="group inline-flex items-center gap-1 text-sm text-[var(--muted)] transition-colors duration-[var(--transition-fast)] hover:text-[var(--ink)]"
             >
               {link.label}
-
               <ArrowUpRight
-                size={11}
-                className="translate-y-0.5 opacity-0 transition-all duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-60"
+                size={12}
+                className="opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--accent)] group-hover:opacity-100"
               />
             </Link>
           </li>
         ))}
       </ul>
-    </motion.div>
+    </div>
   );
 }
-
-/* ─────────────────────────────────────────
-   Social Link
-───────────────────────────────────────── */
 
 function SocialLink({
   href,
@@ -295,16 +184,12 @@ function SocialLink({
     <Link
       href={href}
       aria-label={label}
-      className="group flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.025] text-white/35 transition-all duration-300 hover:-translate-y-1 hover:border-[#c9df91]/20 hover:bg-[#c9df91]/10 hover:text-[#c9df91]"
+      className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-button)] border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--muted)] transition-colors duration-[var(--transition-fast)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
     >
       {children}
     </Link>
   );
 }
-
-/* ─────────────────────────────────────────
-   Instagram Icon
-───────────────────────────────────────── */
 
 function InstagramIcon() {
   return (
@@ -325,21 +210,8 @@ function InstagramIcon() {
         stroke="currentColor"
         strokeWidth="1.8"
       />
-
-      <circle
-        cx="12"
-        cy="12"
-        r="4.2"
-        stroke="currentColor"
-        strokeWidth="1.8"
-      />
-
-      <circle
-        cx="17.5"
-        cy="6.5"
-        r="1"
-        fill="currentColor"
-      />
+      <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="17.5" cy="6.5" r="1" fill="currentColor" />
     </svg>
   );
 }

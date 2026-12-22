@@ -1,3 +1,4 @@
+
 import Navbar from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
 import TrustSection from "@/components/landing/TrustSection";
@@ -8,33 +9,56 @@ import Pricing from "@/components/landing/Pricing";
 import FinalCTA from "@/components/landing/FinalCTA";
 import Footer from "@/components/landing/Footer";
 
+// New sections to introduce
+import ProblemSection from "@/components/landing/ProblemSection";
+import EcosystemSection from "@/components/landing/EcosystemSection";
+import WhyBombayDesk from "@/components/landing/WhyBombayDesk";
+
 export default function Home() {
   return (
-    <main className="min-h-screen overflow-x-clip bg-[#f7f5ee] text-[#073b2d] antialiased selection:bg-[#c9e265] selection:text-[#073b2d]">
-      {/* Ambient background */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -right-32 top-20 h-[520px] w-[520px] rounded-full bg-[#dfecc5] blur-3xl" />
-        <div className="absolute -left-40 top-[700px] h-[500px] w-[500px] rounded-full bg-[#e9f0d9] blur-3xl" />
-        <div
-          className="absolute inset-0 opacity-[0.35]"
-          style={{
-            backgroundImage: "radial-gradient(#073b2d22 1px, transparent 1px)",
-            backgroundSize: "28px 28px",
-            maskImage: "linear-gradient(to bottom, #000 0%, transparent 55%)",
-            WebkitMaskImage: "linear-gradient(to bottom, #000 0%, transparent 55%)",
-          }}
-        />
+    <div className="relative min-h-screen overflow-x-clip bg-[var(--bg)] font-sans text-[var(--ink)] antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--accent)]">
+
+      {/* Ambient Background */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      >
+        <div className="absolute -right-32 top-20 h-[520px] w-[520px] rounded-full bg-[var(--accent-soft)] opacity-45 blur-3xl" />
+        <div className="absolute -left-40 top-[700px] h-[500px] w-[500px] rounded-full bg-[var(--accent-soft)] opacity-30 blur-3xl" />
       </div>
 
       <Navbar />
-      <Hero />
-      <TrustSection />
-      <Features />
-      <Workflow />
-      <OrdersPreview />
-      <Pricing />
-      <FinalCTA />
+
+      <main>
+        {/* 01 — Introduction */}
+        <Hero />
+
+        {/* 02 — Restaurant problems */}
+        <ProblemSection />
+
+        {/* 03 — Product ecosystem */}
+        <EcosystemSection />
+
+        {/* 04 — Product capabilities */}
+        <Features />
+
+        {/* 05 — Interactive product experience */}
+        <OrdersPreview />
+
+        {/* 06 — Restaurant workflow */}
+        <Workflow />
+
+        {/* 07 — Why Bombay Desk */}
+        <WhyBombayDesk />
+
+        {/* 08 — Founding 50 / Pricing */}
+        <Pricing />
+
+        {/* 09 — Conversion */}
+        <FinalCTA />
+      </main>
+
       <Footer />
-    </main>
+    </div>
   );
 }

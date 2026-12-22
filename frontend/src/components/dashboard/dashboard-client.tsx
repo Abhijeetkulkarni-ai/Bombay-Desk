@@ -25,7 +25,7 @@ import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-
+import { AnimatePresence, motion } from "motion/react";
 import { useBranch } from "@/app/contexts/BranchContext";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -61,7 +61,7 @@ import type {
 import { LiveBadge, PendingBadge, Status, VegMark } from "./badges";
 import { RevenueChart } from "./revenue-chart";
 import { ZReportDialog } from "./z-report-dialog";
-
+import { BombayDeskLogo } from "@/components/brand/bombay-desk-logoi";
 /**
  * Removes any max-width / centring that parent layout wrappers apply, so the
  * dashboard can use the whole viewport. Restores everything on unmount.
@@ -124,6 +124,8 @@ export default function DashboardClient() {
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [demoMode, setDemoMode] = useState(false);
   const [userName, setUserName] = useState("Admin");
+  const [launchIntroPending, setLaunchIntroPending] = useState(false);
+  const [showLaunchIntro, setShowLaunchIntro] = useState(false);
 
   const [shift, setShift] = useState<Shift>("All Day");
   const [exceptions, setExceptions] = useState<ExceptionItem[]>(INITIAL_EXCEPTIONS);
@@ -169,6 +171,36 @@ export default function DashboardClient() {
     };
   }, []);
 
+
+  // Detect the first dashboard visit immediately after onboarding.
+  useEffect(() => {
+    try {
+      const onboardingData = sessionStorage.getItem(
+        "bombay-desk:onboarding-welcome",
+      );
+
+      if (onboardingData) {
+        sessionStorage.removeItem("bombay-desk:onboarding-welcome");
+        setLaunchIntroPending(true);
+      }
+    } catch (error) {
+      console.error("Unable to check dashboard launch state:", error);
+    }
+  }, []);
+
+  // Show the launch animation only after dashboard data is ready.
+  useEffect(() => {
+    if (!launchIntroPending || loading || error || !branchInitialized) return;
+
+    setShowLaunchIntro(true);
+    setLaunchIntroPending(false);
+
+    const timer = window.setTimeout(() => {
+      setShowLaunchIntro(false);
+    }, 2200);
+
+    return () => window.clearTimeout(timer);
+  }, [launchIntroPending, loading, error, branchInitialized]);
   /* ------------------------------ LIVE DATA ------------------------------ */
 
   const loadDashboard = useCallback(
@@ -202,11 +234,11 @@ export default function DashboardClient() {
         const meta = session.user.user_metadata ?? {};
         setUserName(
           meta.first_name ||
-            meta.firstName ||
-            meta.name ||
-            meta.full_name ||
-            session.user.email?.split("@")[0] ||
-            "Admin",
+          meta.firstName ||
+          meta.name ||
+          meta.full_name ||
+          session.user.email?.split("@")[0] ||
+          "Admin",
         );
 
         const result = await fetchDashboard({
@@ -323,7 +355,70 @@ export default function DashboardClient() {
   if (!branchInitialized || loading) {
     return (
       <main ref={rootRef} className="app-main" style={fullWidth}>
+
         <div className="app-content space-y-6" style={fullWidth}>
+
+                  <AnimatePresence>
+          {showLaunchIntro && (
+            <motion.div
+              key="dashboard-launch"
+              initial={{ opacity: 1 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, scale: 1.025 }}
+              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--bg)]"
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 24, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                className="flex flex-col items-center px-6 text-center"
+              >
+                <motion.div
+                  initial={{ opacity: 0, y: 12, scale: 0.94 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <BombayDeskLogo />
+                </motion.div>
+
+                <motion.p
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.35, duration: 0.5 }}
+                  className="mt-8 text-xs font-bold tracking-[0.25em] text-[var(--accent)]"
+                >
+                  BOMBAY DESK
+                </motion.p>
+
+                <motion.h1
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.5, duration: 0.55 }}
+                  className="mt-4 text-3xl font-semibold tracking-tight text-[var(--ink)] sm:text-4xl"
+                >
+                  Welcome to your desk.
+                </motion.h1>
+
+                <motion.p
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.75, duration: 0.5 }}
+                  className="mt-3 text-sm text-[var(--muted)]"
+                >
+                  {activeBranch?.name || "Your restaurant"} is ready.
+                </motion.p>
+
+                <motion.div
+                  initial={{ opacity: 0, scaleX: 0 }}
+                  animate={{ opacity: 1, scaleX: 1 }}
+                  transition={{ delay: 0.9, duration: 0.7 }}
+                  className="mt-9 h-[2px] w-32 origin-center rounded-full bg-[var(--accent)]"
+                />
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
           <div className="animate-pulse space-y-3">
             <div className="h-3 w-32 rounded bg-[var(--surface-raised)]" />
             <div className="h-10 w-72 max-w-full rounded bg-[var(--surface-raised)]" />
@@ -497,11 +592,10 @@ export default function DashboardClient() {
                 role="tab"
                 aria-selected={shift === value}
                 onClick={() => setShift(value)}
-                className={`min-h-9 rounded-md px-4 text-[11px] font-medium transition-colors ${
-                  shift === value
-                    ? "bg-[var(--surface-raised)] text-[var(--ink)]"
-                    : "text-[var(--muted)] hover:text-[var(--ink)]"
-                }`}
+                className={`min-h-9 rounded-md px-4 text-[11px] font-medium transition-colors ${shift === value
+                  ? "bg-[var(--surface-raised)] text-[var(--ink)]"
+                  : "text-[var(--muted)] hover:text-[var(--ink)]"
+                  }`}
               >
                 {value}
               </button>
@@ -862,9 +956,8 @@ export default function DashboardClient() {
                 return (
                   <div
                     key={dish.id}
-                    className={`rounded-lg border border-transparent p-2 transition-colors ${
-                      unavailable ? "opacity-50" : "hover:border-[var(--border)]"
-                    }`}
+                    className={`rounded-lg border border-transparent p-2 transition-colors ${unavailable ? "opacity-50" : "hover:border-[var(--border)]"
+                      }`}
                   >
                     <div className="flex items-start gap-2">
                       <VegMark type={dish.type} />
@@ -878,11 +971,10 @@ export default function DashboardClient() {
                       </div>
                       <button
                         onClick={() => toggleDish(dish.id, dish.name)}
-                        className={`flex min-h-10 shrink-0 items-center justify-center rounded-md border px-2 text-[10px] font-medium ${
-                          unavailable
-                            ? "border-[var(--ok)] text-[var(--ok)]"
-                            : "border-[var(--border)] hover:bg-[var(--surface-raised)]"
-                        }`}
+                        className={`flex min-h-10 shrink-0 items-center justify-center rounded-md border px-2 text-[10px] font-medium ${unavailable
+                          ? "border-[var(--ok)] text-[var(--ok)]"
+                          : "border-[var(--border)] hover:bg-[var(--surface-raised)]"
+                          }`}
                       >
                         {unavailable ? "Restore" : "86"}
                       </button>

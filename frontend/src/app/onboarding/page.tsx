@@ -51,8 +51,12 @@ import {
 } from "../../lib/api/onboarding-schema";
 
 import { useBranch } from "@/app/contexts/BranchContext";
-
 import { SetupWelcome } from "@/components/onboarding/setup-welcome";
+import type {
+  SetupStage,
+  SetupCreatedCounts,
+  
+} from "@/components/onboarding/setup-welcome";
 
 type TableItem = {
   id: string; // UI only, never sent
@@ -168,7 +172,11 @@ export default function OnboardingPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showSetupWelcome, setShowSetupWelcome] = useState(false);
-  const [setupApiDone, setSetupApiDone] = useState(false);
+  const [setupStage, setSetupStage] =
+    useState<SetupStage>("submitting");
+
+  const [setupCreated, setSetupCreated] =
+    useState<SetupCreatedCounts | undefined>(undefined);
   const [restaurantName, setRestaurantName] = useState("");
   const [restaurantType, setRestaurantType] = useState("Restaurant");
   const [restaurantPhone, setRestaurantPhone] = useState("");
@@ -352,6 +360,7 @@ export default function OnboardingPage() {
   }
 
 
+
   async function handleComplete(event?: FormEvent) {
     event?.preventDefault();
 
@@ -367,9 +376,13 @@ export default function OnboardingPage() {
         );
       }
 
-      // Display the waiting screen before starting the API request.
-      setSetupApiDone(false);
+      setSetupStage("submitting");
+      setSetupCreated(undefined);
       setShowSetupWelcome(true);
+
+      const validMenuItems = menuItems.filter(
+        (entry) => entry.name.trim() !== "",
+      );
 
       const payload: OnboardingPayload = {
         onboardingRequestId,
@@ -411,33 +424,32 @@ export default function OnboardingPage() {
           is_active: true,
         })),
 
+        menuItems: validMenuItems.map(
+          ({
+            name,
+            category,
+            description,
+            price,
+            tax,
+            type,
+            available,
+          }) => ({
+            name: name.trim(),
+            category,
+            description,
+            price,
+            tax,
+            type: type as "veg" | "non_veg" | "egg",
+            available,
+          }),
+        ),
 
-        menuItems: menuItems
-          .filter((entry) => entry.name.trim() !== "")
-          .map(
-            ({
-              name,
-              category,
-              description,
-              price,
-              tax,
-              type,
-              available,
-            }) => ({
-              name: name.trim(),
-              category,
-              description,
-              price,
-              tax,
-              type: type as "veg" | "non_veg" | "egg",
-              available,
-            }),
-          ),
-
-
-        staff: staff.filter((member) => member.name.trim() !== ""),
+        staff: staff.filter(
+          (member) => member.name.trim() !== "",
+        ),
       };
 
+      // Stage 1: Submit actual onboarding request.
       const result = await submitOnboarding(payload);
 
       if (!result.success) {
@@ -452,37 +464,50 @@ export default function OnboardingPage() {
         );
       }
 
-      // Select the newly created Main Branch.
-      // Refresh the global branch list so the newly created branch is available.
+      // Stage 2: Backend has confirmed successful onboarding.
+      setSetupCreated(result.created);
+      setSetupStage("server-confirmed");
+
+      // Stage 3: Refresh the global branch context.
+      setSetupStage("refreshing");
+
       await refreshBranches();
 
-      // Select the newly created Main Branch in the global context.
-      setContextActiveBranch(result.branch.id);
+      await setContextActiveBranch(result.branch.id);
 
-      // Clear the request ID only after confirmed successful completion.
+      // Save final welcome information.
       try {
         sessionStorage.setItem(
           "bombay-desk:onboarding-welcome",
           JSON.stringify({
-            restaurantName: result.restaurant?.name || restaurantName.trim(),
+            restaurantName:
+              result.restaurant?.name || restaurantName.trim(),
             restaurantId: result.restaurant?.id,
             branchId: result.branch.id,
             branchName: result.branch.name || "Main Branch",
             city: city.trim(),
+            tablesCount: result.created?.tables ?? 0,
+            categoriesCount:
+              result.created?.menuCategories ?? 0,
+            menuItemCount: result.created?.menuItems ?? 0,
           }),
         );
       } catch (storageError) {
-        console.error("Unable to save onboarding welcome details:", storageError);
+        console.error(
+          "Unable to save onboarding welcome details:",
+          storageError,
+        );
       }
 
-      // Allow the waiting screen to complete its ready animation.
-      setSetupApiDone(true);
+      // Stage 4: Everything required for the workspace is ready.
+      setSetupStage("complete");
+
     } catch (err) {
       console.error("Onboarding failed:", err);
 
-      // Return to the form if setup fails.
       setShowSetupWelcome(false);
-      setSetupApiDone(false);
+      setSetupStage("submitting");
+      setSetupCreated(undefined);
 
       setError(
         err instanceof Error
@@ -493,6 +518,7 @@ export default function OnboardingPage() {
       setLoading(false);
     }
   }
+
 
 
   const progress = ((step + 1) / STEPS.length) * 100;
@@ -507,12 +533,15 @@ export default function OnboardingPage() {
           table_number: table.table_number,
           shape: table.shape,
         }))}
-        categories={categories.map((category) => category.name)}
+        categories={categories.map(
+          (category) => category.name,
+        )}
         menuItemCount={menuItems.filter(
           (entry) => entry.name.trim() !== "",
         ).length}
         gstEnabled={gstEnabled}
-        apiDone={setupApiDone}
+        stage={setupStage}
+        created={setupCreated}
         onFinished={() => {
           try {
             sessionStorage.removeItem(
