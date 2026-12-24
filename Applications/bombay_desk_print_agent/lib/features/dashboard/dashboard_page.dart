@@ -439,7 +439,7 @@ class _BranchCard extends StatelessWidget {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(.10),
+                    color: Colors.white.withValues(alpha: .10),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -524,7 +524,7 @@ class _SectionHeader extends StatelessWidget {
 
         const Spacer(),
 
-        if (action != null) action!,
+        ?action,
       ],
     );
   }
@@ -684,7 +684,7 @@ class _ConnectionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withOpacity(.06)),
+        border: Border.all(color: Colors.black.withValues(alpha: .06)),
       ),
 
       child: Row(
@@ -693,7 +693,7 @@ class _ConnectionCard extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: color.withOpacity(.09),
+              color: color.withValues(alpha: .09),
               shape: BoxShape.circle,
             ),
             child: Icon(icon, color: color, size: 21),
@@ -767,7 +767,7 @@ class _DeviceCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withOpacity(.06)),
+        border: Border.all(color: Colors.black.withValues(alpha: .06)),
       ),
 
       child: Column(
@@ -892,7 +892,7 @@ class _TechnicalInfo extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black.withOpacity(.05)),
+        border: Border.all(color: Colors.black.withValues(alpha: .05)),
       ),
 
       child: ExpansionTile(
@@ -973,7 +973,7 @@ class _StatusPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
 
       decoration: BoxDecoration(
-        color: color.withOpacity(.08),
+        color: color.withValues(alpha: .08),
         borderRadius: BorderRadius.circular(30),
       ),
 

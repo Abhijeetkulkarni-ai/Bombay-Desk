@@ -48,9 +48,7 @@ class _PrintersPageState extends State<PrintersPage> {
   void initState() {
     super.initState();
 
-    _printerService = PrinterService(
-      driver: NetworkPrinterDriver(),
-    );
+    _printerService = PrinterService(driver: NetworkPrinterDriver());
 
     _loadSavedPrinters();
   }
@@ -69,9 +67,7 @@ class _PrintersPageState extends State<PrintersPage> {
         _printers = printers;
       });
     } catch (error) {
-      debugPrint(
-        'Failed to load saved printers: $error',
-      );
+      debugPrint('Failed to load saved printers: $error');
     }
   }
 
@@ -88,19 +84,16 @@ class _PrintersPageState extends State<PrintersPage> {
     });
 
     try {
-      final discoveredPrinters =
-          await _printerService.discover();
+      final discoveredPrinters = await _printerService.discover();
 
       // ---------------------------------------------------------------------
       // Merge discovered printers with already saved printers.
       // ---------------------------------------------------------------------
 
-      final existingPrinters =
-          await _printerStorage.getPrinters();
+      final existingPrinters = await _printerStorage.getPrinters();
 
       final Map<String, PrinterDevice> merged = {
-        for (final printer in existingPrinters)
-          printer.id: printer,
+        for (final printer in existingPrinters) printer.id: printer,
       };
 
       for (final printer in discoveredPrinters) {
@@ -114,8 +107,7 @@ class _PrintersPageState extends State<PrintersPage> {
             status: printer.status,
             isDefault: existing.isDefault,
             isConnected: printer.isConnected,
-            supportedPaperSizes:
-                printer.supportedPaperSizes,
+            supportedPaperSizes: printer.supportedPaperSizes,
             address: printer.address,
           );
         } else {
@@ -125,9 +117,7 @@ class _PrintersPageState extends State<PrintersPage> {
 
       final printers = merged.values.toList();
 
-      await _printerStorage.savePrinters(
-        printers,
-      );
+      await _printerStorage.savePrinters(printers);
 
       if (!mounted) return;
 
@@ -136,30 +126,22 @@ class _PrintersPageState extends State<PrintersPage> {
       });
 
       if (printers.isEmpty) {
-        _showMessage(
-          'No network printers were detected.',
-        );
+        _showMessage('No network printers were detected.');
       } else {
         _showMessage(
           '${printers.length} printer${printers.length == 1 ? '' : 's'} detected.',
         );
       }
     } catch (error) {
-      debugPrint(
-        'Printer discovery failed: $error',
-      );
+      debugPrint('Printer discovery failed: $error');
 
       if (!mounted) return;
 
       setState(() {
-        _error =
-            'Unable to discover printers.';
+        _error = 'Unable to discover printers.';
       });
 
-      _showMessage(
-        'Unable to discover printers.',
-        error: true,
-      );
+      _showMessage('Unable to discover printers.', error: true);
     } finally {
       if (!mounted) return;
 
@@ -173,9 +155,7 @@ class _PrintersPageState extends State<PrintersPage> {
   // CONNECT
   // =========================================================================
 
-  Future<void> _connectPrinter(
-    PrinterDevice printer,
-  ) async {
+  Future<void> _connectPrinter(PrinterDevice printer) async {
     if (_connectingPrinterId != null) return;
 
     setState(() {
@@ -183,15 +163,10 @@ class _PrintersPageState extends State<PrintersPage> {
     });
 
     try {
-      final connected =
-          await _printerService.connect(
-        printer,
-      );
+      final connected = await _printerService.connect(printer);
 
       if (!connected) {
-        throw Exception(
-          'Printer connection failed.',
-        );
+        throw Exception('Printer connection failed.');
       }
 
       final updatedPrinter = PrinterDevice(
@@ -201,14 +176,11 @@ class _PrintersPageState extends State<PrintersPage> {
         status: PrinterStatus.ready,
         isDefault: printer.isDefault,
         isConnected: true,
-        supportedPaperSizes:
-            printer.supportedPaperSizes,
+        supportedPaperSizes: printer.supportedPaperSizes,
         address: printer.address,
       );
 
-      await _printerStorage.savePrinter(
-        updatedPrinter,
-      );
+      await _printerStorage.savePrinter(updatedPrinter);
 
       if (!mounted) return;
 
@@ -216,13 +188,9 @@ class _PrintersPageState extends State<PrintersPage> {
         _replacePrinter(updatedPrinter);
       });
 
-      _showMessage(
-        '${printer.name} connected.',
-      );
+      _showMessage('${printer.name} connected.');
     } catch (error) {
-      debugPrint(
-        'Printer connection failed: $error',
-      );
+      debugPrint('Printer connection failed: $error');
 
       final updatedPrinter = PrinterDevice(
         id: printer.id,
@@ -231,14 +199,11 @@ class _PrintersPageState extends State<PrintersPage> {
         status: PrinterStatus.error,
         isDefault: printer.isDefault,
         isConnected: false,
-        supportedPaperSizes:
-            printer.supportedPaperSizes,
+        supportedPaperSizes: printer.supportedPaperSizes,
         address: printer.address,
       );
 
-      await _printerStorage.savePrinter(
-        updatedPrinter,
-      );
+      await _printerStorage.savePrinter(updatedPrinter);
 
       if (!mounted) return;
 
@@ -246,10 +211,7 @@ class _PrintersPageState extends State<PrintersPage> {
         _replacePrinter(updatedPrinter);
       });
 
-      _showMessage(
-        'Could not connect to ${printer.name}.',
-        error: true,
-      );
+      _showMessage('Could not connect to ${printer.name}.', error: true);
     } finally {
       if (!mounted) return;
 
@@ -263,13 +225,9 @@ class _PrintersPageState extends State<PrintersPage> {
   // DISCONNECT
   // =========================================================================
 
-  Future<void> _disconnectPrinter(
-    PrinterDevice printer,
-  ) async {
+  Future<void> _disconnectPrinter(PrinterDevice printer) async {
     try {
-      await _printerService.disconnect(
-        printer,
-      );
+      await _printerService.disconnect(printer);
 
       final updatedPrinter = PrinterDevice(
         id: printer.id,
@@ -278,14 +236,11 @@ class _PrintersPageState extends State<PrintersPage> {
         status: PrinterStatus.offline,
         isDefault: printer.isDefault,
         isConnected: false,
-        supportedPaperSizes:
-            printer.supportedPaperSizes,
+        supportedPaperSizes: printer.supportedPaperSizes,
         address: printer.address,
       );
 
-      await _printerStorage.savePrinter(
-        updatedPrinter,
-      );
+      await _printerStorage.savePrinter(updatedPrinter);
 
       if (!mounted) return;
 
@@ -293,18 +248,11 @@ class _PrintersPageState extends State<PrintersPage> {
         _replacePrinter(updatedPrinter);
       });
 
-      _showMessage(
-        '${printer.name} disconnected.',
-      );
+      _showMessage('${printer.name} disconnected.');
     } catch (error) {
-      debugPrint(
-        'Printer disconnect failed: $error',
-      );
+      debugPrint('Printer disconnect failed: $error');
 
-      _showMessage(
-        'Unable to disconnect printer.',
-        error: true,
-      );
+      _showMessage('Unable to disconnect printer.', error: true);
     }
   }
 
@@ -312,14 +260,9 @@ class _PrintersPageState extends State<PrintersPage> {
   // TEST PRINT
   // =========================================================================
 
-  Future<void> _testPrint(
-    PrinterDevice printer,
-  ) async {
+  Future<void> _testPrint(PrinterDevice printer) async {
     if (!printer.isConnected) {
-      _showMessage(
-        'Connect the printer before testing.',
-        error: true,
-      );
+      _showMessage('Connect the printer before testing.', error: true);
       return;
     }
 
@@ -330,26 +273,17 @@ class _PrintersPageState extends State<PrintersPage> {
     });
 
     try {
-      await _printerService.testPrint(
-        printer,
-      );
+      await _printerService.testPrint(printer);
 
       if (!mounted) return;
 
-      _showMessage(
-        'Test print sent to ${printer.name}.',
-      );
+      _showMessage('Test print sent to ${printer.name}.');
     } catch (error) {
-      debugPrint(
-        'Test print failed: $error',
-      );
+      debugPrint('Test print failed: $error');
 
       if (!mounted) return;
 
-      _showMessage(
-        'Test print failed.',
-        error: true,
-      );
+      _showMessage('Test print failed.', error: true);
     } finally {
       if (!mounted) return;
 
@@ -363,28 +297,21 @@ class _PrintersPageState extends State<PrintersPage> {
   // SET DEFAULT
   // =========================================================================
 
-  Future<void> _setDefaultPrinter(
-    PrinterDevice printer,
-  ) async {
-    final updatedPrinters =
-        _printers.map((item) {
+  Future<void> _setDefaultPrinter(PrinterDevice printer) async {
+    final updatedPrinters = _printers.map((item) {
       return PrinterDevice(
         id: item.id,
         name: item.name,
         type: item.type,
         status: item.status,
-        isDefault:
-            item.id == printer.id,
+        isDefault: item.id == printer.id,
         isConnected: item.isConnected,
-        supportedPaperSizes:
-            item.supportedPaperSizes,
+        supportedPaperSizes: item.supportedPaperSizes,
         address: item.address,
       );
     }).toList();
 
-    await _printerStorage.savePrinters(
-      updatedPrinters,
-    );
+    await _printerStorage.savePrinters(updatedPrinters);
 
     if (!mounted) return;
 
@@ -392,61 +319,41 @@ class _PrintersPageState extends State<PrintersPage> {
       _printers = updatedPrinters;
     });
 
-    _showMessage(
-      '${printer.name} is now the default printer.',
-    );
+    _showMessage('${printer.name} is now the default printer.');
   }
 
   // =========================================================================
   // REMOVE
   // =========================================================================
 
-  Future<void> _removePrinter(
-    PrinterDevice printer,
-  ) async {
-    final confirmed =
-        await _showRemoveConfirmation(
-      printer,
-    );
+  Future<void> _removePrinter(PrinterDevice printer) async {
+    final confirmed = await _showRemoveConfirmation(printer);
 
     if (!confirmed) return;
 
     try {
       if (printer.isConnected) {
         try {
-          await _printerService.disconnect(
-            printer,
-          );
+          await _printerService.disconnect(printer);
         } catch (_) {
           // The printer can still be removed
           // even if disconnect fails.
         }
       }
 
-      await _printerStorage.removePrinter(
-        printer.id,
-      );
+      await _printerStorage.removePrinter(printer.id);
 
       if (!mounted) return;
 
       setState(() {
-        _printers.removeWhere(
-          (item) => item.id == printer.id,
-        );
+        _printers.removeWhere((item) => item.id == printer.id);
       });
 
-      _showMessage(
-        '${printer.name} removed.',
-      );
+      _showMessage('${printer.name} removed.');
     } catch (error) {
-      debugPrint(
-        'Remove printer failed: $error',
-      );
+      debugPrint('Remove printer failed: $error');
 
-      _showMessage(
-        'Unable to remove printer.',
-        error: true,
-      );
+      _showMessage('Unable to remove printer.', error: true);
     }
   }
 
@@ -454,21 +361,15 @@ class _PrintersPageState extends State<PrintersPage> {
   // PRINTER DETAILS
   // =========================================================================
 
-  Future<void> _openPrinterActions(
-    PrinterDevice printer,
-  ) async {
+  Future<void> _openPrinterActions(PrinterDevice printer) async {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) {
         return _PrinterActionsSheet(
           printer: printer,
-          isConnecting:
-              _connectingPrinterId ==
-                  printer.id,
-          isTesting:
-              _testingPrinterId ==
-                  printer.id,
+          isConnecting: _connectingPrinterId == printer.id,
+          isTesting: _testingPrinterId == printer.id,
           onConnect: () {
             Navigator.of(context).pop();
             _connectPrinter(printer);
@@ -498,43 +399,30 @@ class _PrintersPageState extends State<PrintersPage> {
   // CONFIRM REMOVE
   // =========================================================================
 
-  Future<bool> _showRemoveConfirmation(
-    PrinterDevice printer,
-  ) async {
-    final result =
-        await showDialog<bool>(
+  Future<bool> _showRemoveConfirmation(PrinterDevice printer) async {
+    final result = await showDialog<bool>(
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text(
-            'Remove printer?',
-          ),
+          title: const Text('Remove printer?'),
           content: Text(
             'Remove "${printer.name}" from Bombay Desk Print Agent?',
           ),
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.of(context)
-                    .pop(false);
+                Navigator.of(context).pop(false);
               },
-              child: const Text(
-                'Cancel',
-              ),
+              child: const Text('Cancel'),
             ),
             FilledButton(
               onPressed: () {
-                Navigator.of(context)
-                    .pop(true);
+                Navigator.of(context).pop(true);
               },
-              style:
-                  FilledButton.styleFrom(
-                backgroundColor:
-                    Colors.red.shade600,
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.red.shade600,
               ),
-              child: const Text(
-                'Remove',
-              ),
+              child: const Text('Remove'),
             ),
           ],
         );
@@ -548,12 +436,8 @@ class _PrintersPageState extends State<PrintersPage> {
   // REPLACE PRINTER
   // =========================================================================
 
-  void _replacePrinter(
-    PrinterDevice printer,
-  ) {
-    final index = _printers.indexWhere(
-      (item) => item.id == printer.id,
-    );
+  void _replacePrinter(PrinterDevice printer) {
+    final index = _printers.indexWhere((item) => item.id == printer.id);
 
     if (index == -1) {
       _printers.add(printer);
@@ -567,10 +451,7 @@ class _PrintersPageState extends State<PrintersPage> {
   // MESSAGE
   // =========================================================================
 
-  void _showMessage(
-    String message, {
-    bool error = false,
-  }) {
+  void _showMessage(String message, {bool error = false}) {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context)
@@ -578,11 +459,8 @@ class _PrintersPageState extends State<PrintersPage> {
       ..showSnackBar(
         SnackBar(
           content: Text(message),
-          behavior:
-              SnackBarBehavior.floating,
-          backgroundColor: error
-              ? Colors.red.shade700
-              : brandGreen,
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: error ? Colors.red.shade700 : brandGreen,
         ),
       );
   }
@@ -605,10 +483,7 @@ class _PrintersPageState extends State<PrintersPage> {
           onPressed: () {
             Navigator.of(context).pop();
           },
-          icon: const Icon(
-            Icons.arrow_back_rounded,
-            color: brandLime,
-          ),
+          icon: const Icon(Icons.arrow_back_rounded, color: brandLime),
         ),
 
         titleSpacing: 0,
@@ -620,16 +495,14 @@ class _PrintersPageState extends State<PrintersPage> {
             SizedBox(width: 10),
 
             Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'BOMBAY DESK',
                   style: TextStyle(
                     fontSize: 14,
                     letterSpacing: .8,
-                    fontWeight:
-                        FontWeight.w800,
+                    fontWeight: FontWeight.w800,
                     color: brandLime,
                   ),
                 ),
@@ -638,8 +511,7 @@ class _PrintersPageState extends State<PrintersPage> {
                   style: TextStyle(
                     fontSize: 10,
                     color: Colors.black45,
-                    fontWeight:
-                        FontWeight.w500,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ],
@@ -651,14 +523,10 @@ class _PrintersPageState extends State<PrintersPage> {
           IconButton(
             tooltip: 'Refresh',
 
-            onPressed: _isScanning
-                ? null
-                : _discoverPrinters,
+            onPressed: _isScanning ? null : _discoverPrinters,
 
             icon: Icon(
-              _isScanning
-                  ? Icons.sync_rounded
-                  : Icons.refresh_rounded,
+              _isScanning ? Icons.sync_rounded : Icons.refresh_rounded,
               color: brandLime,
             ),
           ),
@@ -669,13 +537,7 @@ class _PrintersPageState extends State<PrintersPage> {
 
       body: SafeArea(
         child: ListView(
-          padding:
-              const EdgeInsets.fromLTRB(
-            20,
-            8,
-            20,
-            32,
-          ),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
 
           children: [
             // ===============================================================
@@ -687,8 +549,7 @@ class _PrintersPageState extends State<PrintersPage> {
               style: TextStyle(
                 fontFamily: 'Georgia',
                 fontSize: 32,
-                fontWeight:
-                    FontWeight.w700,
+                fontWeight: FontWeight.w700,
                 letterSpacing: -.7,
                 color: brandLime,
               ),
@@ -711,18 +572,13 @@ class _PrintersPageState extends State<PrintersPage> {
             // ===============================================================
             // PRINT AGENT
             // ===============================================================
-
-            _PrintAgentCard(
-              onConnect:
-                  _discoverPrinters,
-            ),
+            _PrintAgentCard(onConnect: _discoverPrinters),
 
             const SizedBox(height: 26),
 
             // ===============================================================
             // SECTION HEADER
             // ===============================================================
-
             Row(
               children: [
                 const Text(
@@ -730,17 +586,14 @@ class _PrintersPageState extends State<PrintersPage> {
                   style: TextStyle(
                     fontSize: 10,
                     letterSpacing: 1.1,
-                    fontWeight:
-                        FontWeight.w800,
+                    fontWeight: FontWeight.w800,
                     color: Colors.black45,
                   ),
                 ),
 
                 const Spacer(),
 
-                _CountBadge(
-                  count: _printers.length,
-                ),
+                _CountBadge(count: _printers.length),
               ],
             ),
 
@@ -749,30 +602,20 @@ class _PrintersPageState extends State<PrintersPage> {
             // ===============================================================
             // PRINTER LIST
             // ===============================================================
-
             if (_printers.isNotEmpty)
               ..._printers.map(
                 (printer) => Padding(
-                  padding:
-                      const EdgeInsets.only(
-                    bottom: 10,
-                  ),
+                  padding: const EdgeInsets.only(bottom: 10),
 
                   child: PrinterCard(
                     printer: printer,
 
-                    isConnecting:
-                        _connectingPrinterId ==
-                            printer.id,
+                    isConnecting: _connectingPrinterId == printer.id,
 
-                    isTesting:
-                        _testingPrinterId ==
-                            printer.id,
+                    isTesting: _testingPrinterId == printer.id,
 
                     onTap: () {
-                      _openPrinterActions(
-                        printer,
-                      );
+                      _openPrinterActions(printer);
                     },
                   ),
                 ),
@@ -781,8 +624,7 @@ class _PrintersPageState extends State<PrintersPage> {
               _EmptyPrinters(
                 isScanning: _isScanning,
                 error: _error,
-                onScan:
-                    _discoverPrinters,
+                onScan: _discoverPrinters,
               ),
 
             const SizedBox(height: 22),
@@ -790,14 +632,12 @@ class _PrintersPageState extends State<PrintersPage> {
             // ===============================================================
             // SUPPORTED CONNECTIONS
             // ===============================================================
-
             const Text(
               'CONNECTION TYPES',
               style: TextStyle(
                 fontSize: 10,
                 letterSpacing: 1.1,
-                fontWeight:
-                    FontWeight.w800,
+                fontWeight: FontWeight.w800,
                 color: Colors.black45,
               ),
             ),
@@ -808,8 +648,7 @@ class _PrintersPageState extends State<PrintersPage> {
               children: [
                 Expanded(
                   child: _ConnectionType(
-                    icon:
-                        Icons.wifi_rounded,
+                    icon: Icons.wifi_rounded,
                     title: 'Network',
                   ),
                 ),
@@ -818,8 +657,7 @@ class _PrintersPageState extends State<PrintersPage> {
 
                 Expanded(
                   child: _ConnectionType(
-                    icon: Icons
-                        .bluetooth_rounded,
+                    icon: Icons.bluetooth_rounded,
                     title: 'Bluetooth',
                   ),
                 ),
@@ -827,11 +665,7 @@ class _PrintersPageState extends State<PrintersPage> {
                 SizedBox(width: 8),
 
                 Expanded(
-                  child: _ConnectionType(
-                    icon:
-                        Icons.usb_rounded,
-                    title: 'USB',
-                  ),
+                  child: _ConnectionType(icon: Icons.usb_rounded, title: 'USB'),
                 ),
               ],
             ),
@@ -846,29 +680,21 @@ class _PrintersPageState extends State<PrintersPage> {
 // BRAND MARK
 // =============================================================================
 
-class _BrandMark
-    extends StatelessWidget {
+class _BrandMark extends StatelessWidget {
   const _BrandMark();
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
+  Widget build(BuildContext context) {
     return Container(
       width: 32,
       height: 32,
 
       decoration: BoxDecoration(
         color: brandGreen,
-        borderRadius:
-            BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(10),
       ),
 
-      child: const Icon(
-        Icons.print_rounded,
-        color: brandLime,
-        size: 17,
-      ),
+      child: const Icon(Icons.print_rounded, color: brandLime, size: 17),
     );
   }
 }
@@ -877,26 +703,19 @@ class _BrandMark
 // PRINT AGENT CARD
 // =============================================================================
 
-class _PrintAgentCard
-    extends StatelessWidget {
-  const _PrintAgentCard({
-    required this.onConnect,
-  });
+class _PrintAgentCard extends StatelessWidget {
+  const _PrintAgentCard({required this.onConnect});
 
   final VoidCallback onConnect;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
+  Widget build(BuildContext context) {
     return Container(
-      padding:
-          const EdgeInsets.all(17),
+      padding: const EdgeInsets.all(17),
 
       decoration: BoxDecoration(
         color: brandGreen,
-        borderRadius:
-            BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(20),
       ),
 
       child: Row(
@@ -905,26 +724,19 @@ class _PrintAgentCard
             width: 44,
             height: 44,
 
-            decoration:
-                BoxDecoration(
+            decoration: BoxDecoration(
               color: brandLime,
-              borderRadius:
-                  BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(14),
             ),
 
-            child: const Icon(
-              Icons.print_rounded,
-              color: brandGreen,
-              size: 21,
-            ),
+            child: const Icon(Icons.print_rounded, color: brandGreen, size: 21),
           ),
 
           const SizedBox(width: 13),
 
           const Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
@@ -933,8 +745,7 @@ class _PrintAgentCard
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 15,
-                        fontWeight:
-                            FontWeight.w700,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
 
@@ -948,10 +759,7 @@ class _PrintAgentCard
 
                 Text(
                   'This device manages your local printers.',
-                  style: TextStyle(
-                    color: Colors.white60,
-                    fontSize: 11,
-                  ),
+                  style: TextStyle(color: Colors.white60, fontSize: 11),
                 ),
               ],
             ),
@@ -960,10 +768,8 @@ class _PrintAgentCard
           IconButton(
             onPressed: onConnect,
 
-            style:
-                IconButton.styleFrom(
-              backgroundColor:
-                  Colors.white.withOpacity(.1),
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white.withValues(alpha: .1),
             ),
 
             icon: const Icon(
@@ -982,30 +788,21 @@ class _PrintAgentCard
 // ONLINE BADGE
 // =============================================================================
 
-class _OnlineBadge
-    extends StatelessWidget {
+class _OnlineBadge extends StatelessWidget {
   const _OnlineBadge();
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
+  Widget build(BuildContext context) {
     return Container(
-      padding:
-          const EdgeInsets.symmetric(
-        horizontal: 7,
-        vertical: 3,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
 
       decoration: BoxDecoration(
         color: brandLime,
-        borderRadius:
-            BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(20),
       ),
 
       child: const Row(
-        mainAxisSize:
-            MainAxisSize.min,
+        mainAxisSize: MainAxisSize.min,
 
         children: [
           SizedBox(
@@ -1013,11 +810,9 @@ class _OnlineBadge
             height: 5,
 
             child: DecoratedBox(
-              decoration:
-                  BoxDecoration(
+              decoration: BoxDecoration(
                 color: brandGreen,
-                shape:
-                    BoxShape.circle,
+                shape: BoxShape.circle,
               ),
             ),
           ),
@@ -1028,8 +823,7 @@ class _OnlineBadge
             'Connected',
             style: TextStyle(
               fontSize: 8,
-              fontWeight:
-                  FontWeight.w800,
+              fontWeight: FontWeight.w800,
               color: brandGreen,
             ),
           ),
@@ -1043,48 +837,28 @@ class _OnlineBadge
 // COUNT
 // =============================================================================
 
-class _CountBadge
-    extends StatelessWidget {
-  const _CountBadge({
-    required this.count,
-  });
+class _CountBadge extends StatelessWidget {
+  const _CountBadge({required this.count});
 
   final int count;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
+  Widget build(BuildContext context) {
     return Container(
-      constraints:
-          const BoxConstraints(
-        minWidth: 28,
-      ),
+      constraints: const BoxConstraints(minWidth: 28),
 
-      padding:
-          const EdgeInsets.symmetric(
-        horizontal: 9,
-        vertical: 6,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
 
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius:
-            BorderRadius.circular(20),
-        border: Border.all(
-          color:
-              Colors.black.withOpacity(.07),
-        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.black.withValues(alpha: .07)),
       ),
 
       child: Text(
         '$count',
         textAlign: TextAlign.center,
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight:
-              FontWeight.w700,
-        ),
+        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -1094,8 +868,7 @@ class _CountBadge
 // EMPTY PRINTER STATE
 // =============================================================================
 
-class _EmptyPrinters
-    extends StatelessWidget {
+class _EmptyPrinters extends StatelessWidget {
   const _EmptyPrinters({
     required this.isScanning,
     required this.error,
@@ -1107,24 +880,14 @@ class _EmptyPrinters
   final VoidCallback onScan;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
+  Widget build(BuildContext context) {
     return Container(
-      padding:
-          const EdgeInsets.symmetric(
-        horizontal: 22,
-        vertical: 34,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 34),
 
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius:
-            BorderRadius.circular(20),
-        border: Border.all(
-          color:
-              Colors.black.withOpacity(.06),
-        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.black.withValues(alpha: .06)),
       ),
 
       child: Column(
@@ -1133,8 +896,7 @@ class _EmptyPrinters
             width: 56,
             height: 56,
 
-            decoration:
-                const BoxDecoration(
+            decoration: const BoxDecoration(
               color: Color(0xFFF0F2EC),
               shape: BoxShape.circle,
             ),
@@ -1150,17 +912,14 @@ class _EmptyPrinters
 
           Text(
             error ??
-                (isScanning
-                    ? 'Scanning for printers'
-                    : 'No printers detected'),
+                (isScanning ? 'Scanning for printers' : 'No printers detected'),
 
             textAlign: TextAlign.center,
 
             style: const TextStyle(
               fontFamily: 'Georgia',
               fontSize: 17,
-              fontWeight:
-                  FontWeight.w700,
+              fontWeight: FontWeight.w700,
               color: brandGreen,
             ),
           ),
@@ -1171,57 +930,32 @@ class _EmptyPrinters
             'Connect a supported printer and '
             'scan again.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 11,
-              height: 1.45,
-              color: Colors.black45,
-            ),
+            style: TextStyle(fontSize: 11, height: 1.45, color: Colors.black45),
           ),
 
           const SizedBox(height: 18),
 
           OutlinedButton.icon(
-            onPressed:
-                isScanning
-                    ? null
-                    : onScan,
+            onPressed: isScanning ? null : onScan,
 
-            style:
-                OutlinedButton.styleFrom(
-              foregroundColor:
-                  brandGreen,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: brandGreen,
 
-              side: const BorderSide(
-                color: brandGreen,
-              ),
+              side: const BorderSide(color: brandGreen),
 
-              padding:
-                  const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
 
-              shape:
-                  RoundedRectangleBorder(
-                borderRadius:
-                    BorderRadius.circular(
-                  11,
-                ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(11),
               ),
             ),
 
             icon: Icon(
-              isScanning
-                  ? Icons.sync_rounded
-                  : Icons.radar_rounded,
+              isScanning ? Icons.sync_rounded : Icons.radar_rounded,
               size: 17,
             ),
 
-            label: Text(
-              isScanning
-                  ? 'Scanning...'
-                  : 'Scan for Printers',
-            ),
+            label: Text(isScanning ? 'Scanning...' : 'Scan for Printers'),
           ),
         ],
       ),
@@ -1233,44 +967,26 @@ class _EmptyPrinters
 // CONNECTION TYPE
 // =============================================================================
 
-class _ConnectionType
-    extends StatelessWidget {
-  const _ConnectionType({
-    required this.icon,
-    required this.title,
-  });
+class _ConnectionType extends StatelessWidget {
+  const _ConnectionType({required this.icon, required this.title});
 
   final IconData icon;
   final String title;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
+  Widget build(BuildContext context) {
     return Container(
-      padding:
-          const EdgeInsets.symmetric(
-        vertical: 14,
-        horizontal: 10,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
 
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius:
-            BorderRadius.circular(14),
-        border: Border.all(
-          color:
-              Colors.black.withOpacity(.06),
-        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.black.withValues(alpha: .06)),
       ),
 
       child: Column(
         children: [
-          Icon(
-            icon,
-            size: 18,
-            color: brandGreen,
-          ),
+          Icon(icon, size: 18, color: brandGreen),
 
           const SizedBox(height: 7),
 
@@ -1278,8 +994,7 @@ class _ConnectionType
             title,
             style: const TextStyle(
               fontSize: 10,
-              fontWeight:
-                  FontWeight.w600,
+              fontWeight: FontWeight.w600,
               color: Colors.black54,
             ),
           ),
@@ -1293,8 +1008,7 @@ class _ConnectionType
 // PRINTER ACTION SHEET
 // =============================================================================
 
-class _PrinterActionsSheet
-    extends StatelessWidget {
+class _PrinterActionsSheet extends StatelessWidget {
   const _PrinterActionsSheet({
     required this.printer,
     required this.isConnecting,
@@ -1318,39 +1032,23 @@ class _PrinterActionsSheet
   final VoidCallback onRemove;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
+  Widget build(BuildContext context) {
     final isConnected =
-        printer.isConnected &&
-        printer.status ==
-            PrinterStatus.ready;
+        printer.isConnected && printer.status == PrinterStatus.ready;
 
     return SafeArea(
       child: Container(
-        padding:
-            const EdgeInsets.fromLTRB(
-          20,
-          12,
-          20,
-          20,
-        ),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
 
-        decoration:
-            const BoxDecoration(
+        decoration: const BoxDecoration(
           color: Colors.white,
-          borderRadius:
-              BorderRadius.vertical(
-            top: Radius.circular(28),
-          ),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
 
         child: Column(
-          mainAxisSize:
-              MainAxisSize.min,
+          mainAxisSize: MainAxisSize.min,
 
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
 
           children: [
             Center(
@@ -1358,13 +1056,9 @@ class _PrinterActionsSheet
                 width: 40,
                 height: 4,
 
-                decoration:
-                    BoxDecoration(
+                decoration: BoxDecoration(
                   color: Colors.black12,
-                  borderRadius:
-                      BorderRadius.circular(
-                    10,
-                  ),
+                  borderRadius: BorderRadius.circular(10),
                 ),
               ),
             ),
@@ -1373,22 +1067,14 @@ class _PrinterActionsSheet
 
             Text(
               printer.name,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight:
-                    FontWeight.w800,
-              ),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             ),
 
             const SizedBox(height: 5),
 
             Text(
-              printer.address ??
-                  printer.typeLabel,
-              style: const TextStyle(
-                fontSize: 12,
-                color: Colors.black45,
-              ),
+              printer.address ?? printer.typeLabel,
+              style: const TextStyle(fontSize: 12, color: Colors.black45),
             ),
 
             const SizedBox(height: 20),
@@ -1396,85 +1082,51 @@ class _PrinterActionsSheet
             // ---------------------------------------------------------------
             // CONNECT / DISCONNECT
             // ---------------------------------------------------------------
-
             if (isConnected)
               _ActionButton(
-                icon:
-                    Icons.link_off_rounded,
-                title:
-                    'Disconnect',
-                subtitle:
-                    'Close the printer connection',
-                onTap:
-                    isConnecting
-                        ? null
-                        : onDisconnect,
+                icon: Icons.link_off_rounded,
+                title: 'Disconnect',
+                subtitle: 'Close the printer connection',
+                onTap: isConnecting ? null : onDisconnect,
               )
             else
               _ActionButton(
-                icon:
-                    Icons.link_rounded,
-                title:
-                    isConnecting
-                        ? 'Connecting...'
-                        : 'Connect',
-                subtitle:
-                    'Connect to this printer',
-                onTap:
-                    isConnecting
-                        ? null
-                        : onConnect,
+                icon: Icons.link_rounded,
+                title: isConnecting ? 'Connecting...' : 'Connect',
+                subtitle: 'Connect to this printer',
+                onTap: isConnecting ? null : onConnect,
               ),
 
             // ---------------------------------------------------------------
             // TEST PRINT
             // ---------------------------------------------------------------
-
             _ActionButton(
-              icon:
-                  Icons.receipt_long_rounded,
-              title:
-                  isTesting
-                      ? 'Printing...'
-                      : 'Test Print',
-              subtitle:
-                  'Send a test receipt',
-              onTap:
-                  isTesting
-                      ? null
-                      : onTestPrint,
+              icon: Icons.receipt_long_rounded,
+              title: isTesting ? 'Printing...' : 'Test Print',
+              subtitle: 'Send a test receipt',
+              onTap: isTesting ? null : onTestPrint,
             ),
 
             // ---------------------------------------------------------------
             // DEFAULT
             // ---------------------------------------------------------------
-
             if (!printer.isDefault)
               _ActionButton(
-                icon:
-                    Icons.star_rounded,
-                title:
-                    'Set as Default',
-                subtitle:
-                    'Use this printer by default',
-                onTap:
-                    onSetDefault,
+                icon: Icons.star_rounded,
+                title: 'Set as Default',
+                subtitle: 'Use this printer by default',
+                onTap: onSetDefault,
               ),
 
             // ---------------------------------------------------------------
             // REMOVE
             // ---------------------------------------------------------------
-
             _ActionButton(
-              icon:
-                  Icons.delete_outline_rounded,
-              title:
-                  'Remove Printer',
-              subtitle:
-                  'Remove saved printer configuration',
+              icon: Icons.delete_outline_rounded,
+              title: 'Remove Printer',
+              subtitle: 'Remove saved printer configuration',
               destructive: true,
-              onTap:
-                  onRemove,
+              onTap: onRemove,
             ),
           ],
         ),
@@ -1487,8 +1139,7 @@ class _PrinterActionsSheet
 // ACTION BUTTON
 // =============================================================================
 
-class _ActionButton
-    extends StatelessWidget {
+class _ActionButton extends StatelessWidget {
   const _ActionButton({
     required this.icon,
     required this.title,
@@ -1504,26 +1155,18 @@ class _ActionButton
   final bool destructive;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
-    final color = destructive
-        ? Colors.red.shade600
-        : brandGreen;
+  Widget build(BuildContext context) {
+    final color = destructive ? Colors.red.shade600 : brandGreen;
 
     return Material(
       color: Colors.transparent,
 
       child: InkWell(
         onTap: onTap,
-        borderRadius:
-            BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(15),
 
         child: Padding(
-          padding:
-              const EdgeInsets.symmetric(
-            vertical: 13,
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 13),
 
           child: Row(
             children: [
@@ -1532,38 +1175,26 @@ class _ActionButton
                 height: 42,
 
                 decoration: BoxDecoration(
-                  color:
-                      color.withOpacity(.08),
-                  borderRadius:
-                      BorderRadius.circular(
-                    12,
-                  ),
+                  color: color.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(12),
                 ),
 
-                child: Icon(
-                  icon,
-                  color: color,
-                  size: 20,
-                ),
+                child: Icon(icon, color: color, size: 20),
               ),
 
               const SizedBox(width: 13),
 
               Expanded(
                 child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
 
                   children: [
                     Text(
                       title,
                       style: TextStyle(
                         fontSize: 14,
-                        fontWeight:
-                            FontWeight.w700,
-                        color: onTap == null
-                            ? Colors.black38
-                            : color,
+                        fontWeight: FontWeight.w700,
+                        color: onTap == null ? Colors.black38 : color,
                       ),
                     ),
 
@@ -1580,10 +1211,7 @@ class _ActionButton
                 ),
               ),
 
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: Colors.black26,
-              ),
+              const Icon(Icons.chevron_right_rounded, color: Colors.black26),
             ],
           ),
         ),

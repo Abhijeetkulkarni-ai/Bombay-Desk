@@ -9,12 +9,12 @@
    1. DESIGN TOKENS — CHANGE DESIGN VALUES HERE
    ============================================================ */
 
-:root {
-  /* DEFAULT THEME: EVENING FLOOR */
+/* :root {
+
 
   color-scheme: dark;
 
-  /* COLORS */
+
   --bg: #121316;
   --surface: #1A1C21;
   --surface-raised: #22252B;
@@ -40,7 +40,7 @@
   --status-warning-bg: #382E20;
   --status-offline-bg: #382329;
 
-  /* TYPOGRAPHY */
+
   --font-sans: Arial, Helvetica, sans-serif;
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 
@@ -63,7 +63,7 @@
   --leading-normal: 1.5;
   --leading-relaxed: 1.65;
 
-  /* RADIUS — EDIT THESE TO CHANGE CORNERS EVERYWHERE */
+
   --radius-none: 0px;
   --radius-xs: 4px;
   --radius-sm: 6px;
@@ -81,7 +81,7 @@
   --radius-panel: var(--radius-2xl);
   --radius-badge: var(--radius-full);
 
-  /* SPACING — 4PX BASE SCALE */
+
   --space-0: 0px;
   --space-1: 4px;
   --space-2: 8px;
@@ -95,7 +95,7 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  /* LAYOUT SIZES */
+
   --sidebar-width: 240px;
   --sidebar-mobile-width: 280px;
   --content-max-width: 1440px;
@@ -106,7 +106,7 @@
   --section-gap: 28px;
   --field-gap: 20px;
 
-  /* CONTROL SIZES */
+
   --control-height: 44px;
   --button-height: 44px;
   --button-height-sm: 36px;
@@ -117,16 +117,16 @@
   --touch-target: 48px;
   --row-height: 52px;
 
-  /* BORDERS */
+
   --border-width: 1px;
   --focus-width: 2px;
   --focus-offset: 2px;
 
-  /* MOTION */
+
   --transition-fast: 120ms ease;
   --transition-normal: 180ms ease;
 
-  /* SHADCN / TAILWIND COMPATIBILITY */
+
   --background: var(--bg);
   --foreground: var(--ink);
   --card: var(--surface);
@@ -141,6 +141,142 @@
   --input: var(--border);
   --ring: var(--accent);
   --destructive: var(--err);
+} */
+
+:root {
+ 
+
+  color-scheme: dark;
+
+
+  --bg: #0d1710;
+  --surface: #121c15;
+  --surface-raised: #18231b;
+  --surface-hover: #1f2b22;
+  --border: #262f27;
+  --border-strong: #404a40;
+
+  --ink: #f6f3ea;
+  --ink-secondary: #d5d2c6;
+  --muted: #a3a99f;
+  --subtle: #7f887e;
+
+  --accent: #d4ab6f;
+  --accent-hover: #e0bb83;
+  --accent-soft: #2a2a19;
+  --accent-foreground: #1b160d;
+
+  --ok: #5fae7c;
+  --warn: #e0a54a;
+  --err: #e0605f;
+
+  --status-online-bg: #1a3324;
+  --status-warning-bg: #332a16;
+  --status-offline-bg: #361f1d;
+
+
+  --font-sans: Arial, Helvetica, sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 26px;
+  --text-3xl: 32px;
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  --leading-tight: 1.2;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.65;
+
+
+  --radius-none: 0px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+  --radius-full: 9999px;
+
+  --radius-control: var(--radius-md);
+  --radius-button: var(--radius-md);
+  --radius-input: var(--radius-md);
+  --radius-card: var(--radius-xl);
+  --radius-panel: var(--radius-2xl);
+  --radius-badge: var(--radius-full);
+
+
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+
+  --sidebar-width: 240px;
+  --sidebar-mobile-width: 280px;
+  --content-max-width: 1440px;
+  --page-padding-x: 32px;
+  --page-padding-y: 28px;
+  --card-padding: 28px;
+  --card-gap: 20px;
+  --section-gap: 28px;
+  --field-gap: 20px;
+
+
+  --control-height: 44px;
+  --button-height: 44px;
+  --button-height-sm: 36px;
+  --button-height-lg: 48px;
+  --switch-width: 44px;
+  --switch-height: 24px;
+  --icon-button-size: 40px;
+  --touch-target: 48px;
+  --row-height: 52px;
+
+
+  --border-width: 1px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+
+  --transition-fast: 120ms ease;
+  --transition-normal: 180ms ease;
+
+
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--ink);
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-foreground);
+  --secondary: var(--surface-raised);
+  --secondary-foreground: var(--ink);
+  --muted-foreground: var(--muted);
+  --input: var(--border);
+  --ring: var(--accent);
+  --destructive: var(--err);
+
+
 }
 
 /* ============================================================

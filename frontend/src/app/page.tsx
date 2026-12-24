@@ -1,6 +1,7 @@
 
 import Navbar from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
+import { HeroSection } from "@/components/landing/HeroSection";
 import TrustSection from "@/components/landing/TrustSection";
 import Features from "@/components/landing/Features";
 import Workflow from "@/components/landing/Workflow";
@@ -31,7 +32,8 @@ export default function Home() {
 
       <main>
         {/* 01 — Introduction */}
-        <Hero />
+        {/* <Hero /> */}
+        <HeroSection />
 
         {/* 02 — Restaurant problems */}
         <ProblemSection />

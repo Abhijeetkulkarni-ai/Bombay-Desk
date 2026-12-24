@@ -80,9 +80,7 @@ class PrinterCard extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: Colors.black.withOpacity(.06),
-            ),
+            border: Border.all(color: Colors.black.withValues(alpha: .06)),
           ),
           child: Row(
             children: [
@@ -94,14 +92,10 @@ class PrinterCard extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: statusColor.withOpacity(.08),
+                  color: statusColor.withValues(alpha: .08),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(
-                  Icons.print_rounded,
-                  color: statusColor,
-                  size: 23,
-                ),
+                child: Icon(Icons.print_rounded, color: statusColor, size: 23),
               ),
 
               const SizedBox(width: 14),
@@ -109,7 +103,6 @@ class PrinterCard extends StatelessWidget {
               // ===========================================================
               // PRINTER INFORMATION
               // ===========================================================
-
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -184,28 +177,18 @@ class PrinterCard extends StatelessWidget {
               // ===========================================================
               // STATUS
               // ===========================================================
-
               if (isConnecting || isTesting)
                 const SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                  ),
+                  child: CircularProgressIndicator(strokeWidth: 2),
                 )
               else
-                Icon(
-                  _statusIcon(),
-                  color: statusColor,
-                  size: 20,
-                ),
+                Icon(_statusIcon(), color: statusColor, size: 20),
 
               const SizedBox(width: 8),
 
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: Colors.black26,
-              ),
+              const Icon(Icons.chevron_right_rounded, color: Colors.black26),
             ],
           ),
         ),
