@@ -27,6 +27,8 @@ type Props = {
     paid: number;
     due: number;
   };
+  canPay?: boolean;
+  payDisabledReason?: string;
   method: PaymentMethod;
   onMethod: (m: PaymentMethod) => void;
   reference: string;
@@ -150,7 +152,11 @@ export function BillView(p: Props) {
           />
         </section>
       </div>
-
+      {!p.paying && p.canPay === false && (
+        <p className="shrink-0 border-t border-[var(--border)] px-3 py-2 text-center text-xs text-[var(--muted)]">
+          {p.payDisabledReason ?? "Payment is available after all orders are served."}
+        </p>
+      )}
       {/* Fixed bill actions */}
       <div className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-2 border-t border-[var(--border)] bg-[var(--surface)] p-3">
         <button
@@ -164,7 +170,7 @@ export function BillView(p: Props) {
 
         <button
           type="button"
-          disabled={p.paying || p.payAmount <= 0}
+          disabled={p.paying || p.payAmount <= 0 || p.canPay === false}
           onClick={p.onPay}
           className="flex h-11 min-w-0 items-center justify-center gap-2 bg-[var(--accent)] px-2 text-xs font-semibold text-[var(--accent-foreground)] transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
         >
@@ -177,7 +183,9 @@ export function BillView(p: Props) {
           <span className="truncate">
             {p.paying
               ? "Processing..."
-              : `Collect ${money(p.payAmount, currency)}`}
+              : p.canPay === false
+                ? "Awaiting served orders"
+                : `Collect ${money(p.payAmount, currency)}`}
           </span>
         </button>
       </div>

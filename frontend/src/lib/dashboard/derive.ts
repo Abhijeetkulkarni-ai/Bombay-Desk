@@ -1,11 +1,4 @@
-import {
-  DEMO_CHANNELS,
-  DEMO_TENDER_SPLIT,
-  DRAWER_FLOAT,
-  HOURLY_WEIGHTS,
-  SHIFT_WINDOWS,
-  TAX_RATE_EACH,
-} from "./demo-data";
+
 import type {
   ChannelLine,
   DashboardData,
@@ -19,6 +12,7 @@ const inr0 = new Intl.NumberFormat("en-IN", {
   currency: "INR",
   maximumFractionDigits: 0,
 });
+
 const inr2 = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
@@ -26,82 +20,100 @@ const inr2 = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 2,
 });
 
-export const money = (v: number) => inr0.format(v);
-export const money2 = (v: number) => inr2.format(v);
+export const money = (v: number) => inr0.format(Number(v) || 0);
+export const money2 = (v: number) => inr2.format(Number(v) || 0);
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
-/**
- * Today's LIVE totals come from the API. Per-hour / per-shift splits are
- * PENDING, so they are derived from demo hourly weights and scaled to the
- * real totals — the numbers always add up to what the API reports.
- */
 export function deriveShiftMetrics(
   stats: DashboardData["stats"],
-  shift: Shift,
+  _shift: Shift,
+  financials?: DashboardData["financials"],
 ): ShiftMetrics {
-  const daySales = stats?.sales ?? 0;
-  const dayOrders = stats?.orders ?? 0;
+  const sales = Number(financials?.collectedSales ?? 0);
+  const orders = Number(stats?.orders ?? 0);
 
-  const totalWeight = HOURLY_WEIGHTS.reduce((a, b) => a + b, 0);
-  const [from, to] = SHIFT_WINDOWS[shift];
+  const hourly = Array.from({ length: 24 }, () => 0);
 
-  const hourly = HOURLY_WEIGHTS.map((w, i) =>
-    i >= from && i < to ? Math.round((daySales * w) / totalWeight) : 0,
-  );
-
-  if (shift === "All Day") {
-    return {
-      sales: daySales,
-      orders: dayOrders,
-      average: stats?.averageOrder ?? (dayOrders ? Math.round(daySales / dayOrders) : 0),
-      hourly,
-    };
+  for (const item of financials?.hourlySales ?? []) {
+    const hour = Number(item.hour);
+    if (Number.isInteger(hour) && hour >= 0 && hour < 24) {
+      hourly[hour] += Number(item.amount ?? 0);
+    }
   }
 
-  const windowWeight = HOURLY_WEIGHTS.slice(from, to).reduce((a, b) => a + b, 0);
-  const share = windowWeight / totalWeight;
-  const sales = Math.round(daySales * share);
-  const orders = Math.round(dayOrders * share);
-
   return {
-    sales,
+    sales: round2(sales),
     orders,
-    average: orders ? Math.round(sales / orders) : 0,
-    hourly,
+    // Average order value is based on order totals, not payment collections.
+    average: Number(stats?.averageOrder ?? 0),
+    hourly: hourly.map(round2),
   };
 }
 
-export function deriveTender(sales: number): TenderLine[] {
-  const upi = Math.round((sales * DEMO_TENDER_SPLIT[0].share) / 100);
-  const cash = Math.round((sales * DEMO_TENDER_SPLIT[1].share) / 100);
-  const card = Math.max(0, sales - upi - cash);
-  const amounts = [upi, cash, card];
+const tenderColors: Record<string, string> = {
+  upi: "var(--accent)",
+  cash: "var(--ink)",
+  card: "var(--muted)",
+  other: "var(--warn)",
+};
 
-  return DEMO_TENDER_SPLIT.map((t, i) => ({
-    name: t.name,
-    amount: amounts[i],
-    percent: t.share,
-    detail: t.detail,
-    color: t.color,
+const tenderNames: Record<string, string> = {
+  upi: "UPI",
+  cash: "Cash",
+  card: "Card",
+  other: "Other",
+};
+
+export function deriveTender(
+  financials: DashboardData["financials"],
+): TenderLine[] {
+  const payments = financials?.payments ?? [];
+
+  const total = payments.reduce(
+    (sum, item) => sum + Number(item.amount ?? 0),
+    0,
+  );
+
+  return payments.map((item) => {
+    const method = String(item.method ?? "other").toLowerCase();
+    const amount = Number(item.amount ?? 0);
+
+    return {
+      name: tenderNames[method] ?? tenderNames.other,
+      amount: round2(amount),
+      percent: total > 0 ? round2((amount / total) * 100) : 0,
+      detail: `${Number(item.count ?? 0)} payments`,
+      color: tenderColors[method] ?? tenderColors.other,
+    };
+  });
+}
+
+export function deriveChannels(
+  financials: DashboardData["financials"],
+): ChannelLine[] {
+  const channels = financials?.channels ?? [];
+
+  const total = channels.reduce(
+    (sum, item) => sum + Number(item.orders ?? 0),
+    0,
+  );
+
+  const names: Record<string, string> = {
+    dine_in: "Dine-in",
+    takeaway: "Takeaway",
+    delivery: "Delivery",
+  };
+
+  return channels.map((item) => ({
+    name: names[item.type] ?? item.type,
+    orders: Number(item.orders ?? 0),
+    sla: "Not available",
+    share:
+      total > 0
+        ? round2((Number(item.orders ?? 0) / total) * 100)
+        : 0,
   }));
-}
-
-export function deriveTax(sales: number) {
-  const each = round2(sales * TAX_RATE_EACH);
-  return { cgst: each, sgst: each };
-}
-
-export function deriveDrawer(tender: TenderLine[]) {
-  const cash = tender.find((t) => t.name === "Cash")?.amount ?? 0;
-  return { float: DRAWER_FLOAT, expected: cash + DRAWER_FLOAT };
-}
-
-export function deriveChannels(orders: number): ChannelLine[] {
-  const counts = DEMO_CHANNELS.map((c) => Math.floor((orders * c.share) / 100));
-  // Give any rounding remainder to the first channel so totals always match.
-  counts[0] += Math.max(0, orders - counts.reduce((a, b) => a + b, 0));
-  return DEMO_CHANNELS.map((c, i) => ({ ...c, orders: counts[i] }));
 }
 
 export function formatRole(role: string) {

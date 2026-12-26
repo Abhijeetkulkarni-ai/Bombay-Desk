@@ -1,4 +1,3 @@
-
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import websocket from "@fastify/websocket";
@@ -15,10 +14,11 @@ import { menuRoutes } from "./routes/menu.js";
 import { kitchenRoutes } from "./routes/kitchen.js";
 import { ordersRoutes } from "./routes/orders.js";
 import { reportsRoutes } from "./routes/reports.js";
+import { shiftsRoutes } from "./routes/shifts.js";
 import { profileRoutes } from "./routes/profile.js";
 import { printAgentPairingRoutes } from "./routes/print-agent-pairing.js";
 import { registerPrintSocket } from "./print/print.socket.js";
-
+import { staffRoutes } from "./routes/staff.js";
 export function buildApp() {
   const app = Fastify({ logger: true });
 
@@ -47,14 +47,17 @@ export function buildApp() {
   app.register(kitchenRoutes, { prefix: "/api/v1" });
   app.register(ordersRoutes, { prefix: "/api/v1" });
   app.register(reportsRoutes, { prefix: "/api/v1" });
+  app.register(shiftsRoutes, { prefix: "/api/v1" });
   app.register(profileRoutes, { prefix: "/api/v1" });
   app.register(printAgentPairingRoutes, { prefix: "/api/v1" });
+  app.register(staffRoutes, { prefix: "/api/v1" });
 
   app.setErrorHandler((error, request, reply) => {
     request.log.error(error);
 
     const statusCode =
-      error && typeof error === "object" &&
+      error &&
+      typeof error === "object" &&
       "statusCode" in error &&
       typeof error.statusCode === "number"
         ? error.statusCode

@@ -2163,25 +2163,8 @@ export async function posRoutes(app: FastifyInstance) {
       /* ------------------------------------------------------------------ */
 
       const unfinishedOrders = orders.filter(
-        (order) => !["confirmed", "served", "completed"].includes(order.status),
+        (order) => !["served", "completed"].includes(order.status),
       );
-
-      if (unfinishedOrders.length > 0) {
-        return errorResponse(
-          reply,
-          409,
-          "Bill is not ready yet. Orders must be confirmed before payment.",
-          {
-            unfinishedOrders: unfinishedOrders.map((order) => ({
-              id: order.id,
-
-              order_number: order.order_number,
-
-              status: order.status,
-            })),
-          },
-        );
-      }
 
       /* ------------------------------------------------------------------ */
       /* COMBINE EVERYTHING INTO ONE BILL                                   */
@@ -2465,14 +2448,14 @@ export async function posRoutes(app: FastifyInstance) {
       /* ------------------------------------------------------------------ */
 
       const unfinished = orders.filter(
-        (order) => !["confirmed", "served", "completed"].includes(order.status),
+        (order) => !["served", "completed"].includes(order.status),
       );
 
       if (unfinished.length > 0) {
         return errorResponse(
           reply,
           409,
-          "Payment is available after all POS orders are confirmed.",
+          "Payment is available only after all orders are served.",
         );
       }
 

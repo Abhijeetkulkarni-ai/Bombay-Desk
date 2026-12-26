@@ -1,437 +1,547 @@
 "use client";
 
-import { Download, Printer, ShieldCheck, X } from "lucide-react";
+import { Download, Printer, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { PendingBadge } from "./badges";
-import { submitZReport, verifyManagerPin } from "@/lib/dashboard/api";
-import { money, money2 } from "@/lib/dashboard/derive";
-import type {
-  ChannelLine,
-  Shift,
-  TenderLine,
-  ZReport,
-} from "@/lib/dashboard/types";
+import {
+  getExistingZReport,
+  submitZReport,
+} from "@/lib/dashboard/api";
+import type { Shift, ZReport } from "@/lib/dashboard/types";
 
 type Props = {
   open: boolean;
   onClose: () => void;
   onClosed: (report: ZReport) => void;
+  branchId: string | null;
+  accessToken: string | null;
   shift: Shift;
-  sales: number;
-  orders: number;
-  average: number;
-  tender: TenderLine[];
-  cgst: number;
-  sgst: number;
-  channels: ChannelLine[];
-  drawerFloat: number;
-  expectedDrawer: number;
-  openExceptions: number;
-  eightySixed: string[];
   restaurant: string;
   branch: string;
-  counter: string;
-  closedBy: string;
 };
 
-type Step = "pin" | "generating" | "report";
-
-const SHIFT_CODE: Record<Shift, string> = { Lunch: "L", Dinner: "D", "All Day": "A" };
-
-function localDate(d: Date) {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+function formatMoney(value: number, currency: string) {
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: currency || "INR",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+  } catch {
+    return `${currency || "INR"} ${value.toFixed(2)}`;
+  }
 }
 
-export function ZReportDialog(props: Props) {
-  const { open, onClose, onClosed } = props;
+function formatDate(value: string) {
+  return new Date(value).toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
 
-  const [step, setStep] = useState<Step>("pin");
-  const [pin, setPin] = useState("");
-  const [pinError, setPinError] = useState(false);
+function downloadCsv(report: ZReport) {
+  const rows: (string | number)[][] = [
+    ["Z-Report", report.number],
+    ["Restaurant", report.restaurant],
+    ["Branch", report.branch],
+    ["Business date", report.businessDate],
+    ["Shift", report.shift],
+    ["Generated at", report.generatedAt],
+    ["Closed by", report.closedBy],
+    ["Timezone", report.timezone],
+    [],
+    ["Collected sales", report.sales],
+    ["Successful payments", report.paymentCount],
+    ["Orders created", report.orders],
+    ["Order value", report.orderValue],
+    ["Average order value", report.averageBill],
+    [],
+    ["Tender", "Amount", "Payments", "Share"],
+    ...report.tender.map((item) => [
+      item.name,
+      item.amount,
+      item.count,
+      item.percent,
+    ]),
+    [],
+    ["Channel", "Orders", "Share"],
+    ...report.channels.map((item) => [
+      item.name,
+      item.orders,
+      item.share,
+    ]),
+    [],
+    ["CGST", "Not configured"],
+    ["SGST", "Not configured"],
+    ["Opening cash float", "Not configured"],
+    ["Expected drawer cash", "Not available"],
+    ["Counted cash", report.cashDrawer.countedCash ?? ""],
+    ["Cash variance", "Not available"],
+  ];
+
+  const csv = rows
+    .map((row) =>
+      row
+        .map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`)
+        .join(","),
+    )
+    .join("\n");
+
+  const url = URL.createObjectURL(
+    new Blob([csv], { type: "text/csv;charset=utf-8" }),
+  );
+
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${report.number}.csv`;
+  anchor.click();
+
+  URL.revokeObjectURL(url);
+}
+
+export function ZReportDialog({
+  open,
+  onClose,
+  onClosed,
+  branchId,
+  accessToken,
+  shift,
+  restaurant,
+  branch,
+}: Props) {
   const [counted, setCounted] = useState("");
+  const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<ZReport | null>(null);
+  const [alreadyClosed, setAlreadyClosed] = useState(false);
+  const [checkingExisting, setCheckingExisting] = useState(false);
 
-  // Reset whenever the dialog is (re)opened.
-  useEffect(() => {
-    if (open) {
-      setStep("pin");
-      setPin("");
-      setPinError(false);
-      setCounted("");
-      setReport(null);
-    }
-  }, [open]);
-
-  // Escape closes, except while generating.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && step !== "generating") onClose();
+
+    let cancelled = false;
+
+    setCounted("");
+    setBusy(false);
+    setReport(null);
+    setAlreadyClosed(false);
+
+    if (!branchId || !accessToken) {
+      setCheckingExisting(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setCheckingExisting(true);
+
+    void getExistingZReport({
+      branchId,
+      accessToken,
+    })
+      .then((existing) => {
+        if (cancelled || !existing) return;
+
+        setReport(existing);
+        setAlreadyClosed(true);
+        onClosed(existing);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Unable to check existing Z-Report.",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCheckingExisting(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, step, onClose]);
+  }, [open, branchId, accessToken, onClosed]);
+
+  useEffect(() => {
+    if (!open || busy) return;
+
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [open, busy, onClose]);
 
   if (!open) return null;
 
-  async function submit() {
-    if (pin.length !== 4 || step !== "pin") return;
+  async function closeBusinessDay() {
+    if (busy || report) return;
 
-    setStep("generating");
-    const valid = await verifyManagerPin(pin);
-
-    if (!valid) {
-      setPinError(true);
-      setPin("");
-      setStep("pin");
-      toast.error("Incorrect manager PIN");
+    if (!branchId) {
+      toast.error("Select an active branch first.");
       return;
     }
 
-    const now = new Date();
-    const countedCash = counted.trim() === "" ? null : Number(counted);
-    const safeCounted =
-      countedCash !== null && Number.isFinite(countedCash) ? countedCash : null;
+    if (!accessToken) {
+      toast.error("Your session has expired. Please sign in again.");
+      return;
+    }
 
-    const z: ZReport = {
-      number: `Z-${localDate(now).replace(/-/g, "")}-${SHIFT_CODE[props.shift]}`,
-      generatedAt: now.toISOString(),
-      businessDate: localDate(now),
-      shift: props.shift,
-      restaurant: props.restaurant,
-      branch: props.branch,
-      counter: props.counter,
-      closedBy: props.closedBy,
-      sales: props.sales,
-      orders: props.orders,
-      averageBill: props.average,
-      tender: props.tender,
-      cgst: props.cgst,
-      sgst: props.sgst,
-      channels: props.channels,
-      drawerFloat: props.drawerFloat,
-      expectedDrawer: props.expectedDrawer,
-      countedCash: safeCounted,
-      variance: safeCounted === null ? null : safeCounted - props.expectedDrawer,
-      openExceptions: props.openExceptions,
-      eightySixed: props.eightySixed,
-    };
+    const trimmed = counted.trim();
+    const countedCash =
+      trimmed === "" ? null : Number(trimmed);
 
-    const toastId = toast.loading("Generating Z-Report…");
+    if (
+      countedCash !== null &&
+      (!Number.isFinite(countedCash) || countedCash < 0)
+    ) {
+      toast.error("Enter a valid counted cash amount.");
+      return;
+    }
+
+    setBusy(true);
+    const toastId = toast.loading("Calculating and saving Z-Report…");
+
     try {
-      await submitZReport(z);
-      toast.success("Z-Report generated", { id: toastId });
-    } catch {
-      toast.error("Unable to generate Z-Report", { id: toastId });
-      setStep("pin");
-      return;
+      const result = await submitZReport({
+        branchId,
+        accessToken,
+        shift,
+        countedCash,
+      });
+
+      setReport(result.report);
+      setAlreadyClosed(result.alreadyClosed);
+      onClosed(result.report);
+
+      toast.success(
+        result.alreadyClosed
+          ? "This business day was already closed. Showing the saved Z-Report."
+          : "Z-Report saved successfully.",
+        { id: toastId },
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Unable to close business day.";
+
+      toast.error(message, { id: toastId });
+    } finally {
+      setBusy(false);
     }
-
-    setReport(z);
-    setStep("report");
-    onClosed(z);
   }
 
-  function downloadCsv(z: ZReport) {
-    const rows: (string | number)[][] = [
-      ["Z-Report", z.number],
-      ["Restaurant", z.restaurant],
-      ["Branch", z.branch],
-      ["Counter", z.counter],
-      ["Business date", z.businessDate],
-      ["Shift", z.shift],
-      ["Generated at", z.generatedAt],
-      ["Closed by", z.closedBy],
-      [],
-      ["Total sales", z.sales],
-      ["Orders", z.orders],
-      ["Average bill", z.averageBill],
-      ["CGST", z.cgst],
-      ["SGST", z.sgst],
-      [],
-      ...z.tender.map((t) => [`Tender: ${t.name}`, t.amount]),
-      [],
-      ...z.channels.map((c) => [`Channel: ${c.name}`, c.orders]),
-      [],
-      ["Drawer float", z.drawerFloat],
-      ["Expected drawer", z.expectedDrawer],
-      ["Counted cash", z.countedCash ?? ""],
-      ["Variance", z.variance ?? ""],
-      ["Open exceptions", z.openExceptions],
-      ["86 items", z.eightySixed.join("; ")],
-    ];
-    const csv = rows
-      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
-      .join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${z.number}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  const busy = step === "generating";
+  const activeReport = report;
 
   return (
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/60 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Close shift"
+      aria-label="Z-Report"
     >
       <style>{`
-        @keyframes zshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
-        @media print{
-          body *{visibility:hidden!important}
-          #z-report-sheet,#z-report-sheet *{visibility:visible!important}
-          #z-report-sheet{position:absolute;left:0;top:0;width:80mm;max-width:100%;
-            background:#fff!important;color:#000!important;border:0!important;padding:4mm!important}
-          #z-report-sheet *{color:#000!important;border-color:#000!important}
-          .z-no-print{display:none!important}
+        @media print {
+          body * { visibility: hidden !important; }
+          #z-report-sheet, #z-report-sheet * { visibility: visible !important; }
+          #z-report-sheet {
+            position: absolute !important;
+            inset: 0 auto auto 0 !important;
+            width: 80mm !important;
+            max-width: 100% !important;
+            padding: 4mm !important;
+            background: white !important;
+            color: black !important;
+            border: 0 !important;
+          }
+          #z-report-sheet * {
+            color: black !important;
+            border-color: black !important;
+          }
+          .z-no-print { display: none !important; }
         }
       `}</style>
 
-      {step !== "report" ? (
-        <div
-          className="w-full max-w-[400px] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6"
-          style={pinError ? { animation: "zshake .25s ease-in-out" } : undefined}
-        >
-          <div className="flex items-start justify-between">
+      {checkingExisting ? (
+        <div className="w-full max-w-[440px] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
+          <p className="text-sm font-medium">
+            Checking existing Z-Report…
+          </p>
+          <p className="mt-2 text-xs text-[var(--muted)]">
+            Verifying today's business-day closure.
+          </p>
+        </div>
+      ) : !activeReport ? (
+        <div className="w-full max-w-[440px] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
+          <div className="flex items-start justify-between gap-4">
             <div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border)]">
-                <ShieldCheck size={20} />
+              <div className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                End-of-day reconciliation
               </div>
-              <h2 className="mt-4 text-lg font-semibold tracking-tight">Close shift</h2>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
-                Confirm manager authorization before generating the Z-Report.
+              <h2 className="mt-2 text-xl font-semibold">Close business day</h2>
+              <p className="mt-2 text-sm text-[var(--muted)]">
+                The server will calculate the report from saved orders and successful payments.
               </p>
             </div>
+
             <button
+              type="button"
               onClick={onClose}
               disabled={busy}
-              className="flex h-10 w-10 items-center justify-center rounded-lg hover:bg-[var(--surface-raised)] disabled:opacity-40"
-              aria-label="Close confirmation"
+              className="rounded-lg p-2 hover:bg-[var(--surface-raised)] disabled:opacity-40"
+              aria-label="Close dialog"
             >
-              <X size={17} />
+              <X size={18} />
             </button>
           </div>
 
-          <div className="mt-6 space-y-3 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-xs">
-            <Row label="Shift" value={props.shift} />
-            <Row label="Net sales" value={money(props.sales)} mono />
-            <Row label="Orders" value={String(props.orders)} mono />
-            <Row label="Expected drawer" value={money(props.expectedDrawer)} mono />
+          <div className="mt-6 space-y-3 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-4 text-sm">
+            <InfoRow label="Restaurant" value={restaurant} />
+            <InfoRow label="Branch" value={branch} />
+            <InfoRow label="Shift" value={shift} />
+            <InfoRow label="Report source" value="Saved orders and paid payments" />
           </div>
 
-          {props.openExceptions > 0 && (
-            <p className="mt-3 rounded-lg border border-dashed border-[var(--warn)] px-3 py-2 text-[11px] text-[var(--warn)]">
-              {props.openExceptions} open exception{props.openExceptions > 1 ? "s" : ""} will be
-              noted on the Z-Report.
-            </p>
-          )}
+          <label className="mt-5 block text-sm font-medium">
+            Counted cash in drawer
+            <span className="ml-1 font-normal text-[var(--muted)]">
+              (optional)
+            </span>
 
-          <label className="mt-5 block text-xs font-medium">
-            Counted cash in drawer <span className="font-normal text-[var(--muted)]">(optional)</span>
             <input
-              type="text"
+              type="number"
+              min="0"
+              step="0.01"
               inputMode="decimal"
               value={counted}
-              onChange={(e) => setCounted(e.target.value.replace(/[^\d.]/g, ""))}
-              placeholder={String(props.expectedDrawer)}
+              onChange={(event) => setCounted(event.target.value)}
               disabled={busy}
-              className="mt-2 h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-4 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              placeholder="Enter physical cash counted"
+              className="mt-2 h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             />
           </label>
 
-          <label className="mt-4 block text-xs font-medium">
-            Manager PIN
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              value={pin}
-              disabled={busy}
-              onChange={(e) => {
-                setPin(e.target.value.replace(/\D/g, ""));
-                setPinError(false);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void submit();
-              }}
-              placeholder="Enter 4-digit PIN"
-              autoFocus
-              className="mt-2 h-12 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-4 text-center font-mono text-lg tracking-[0.5em] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-            />
-          </label>
-
-          {pinError && (
-            <p className="mt-2 text-xs text-[var(--err)]">Incorrect PIN. Please try again.</p>
-          )}
-
-          <p className="mt-3 flex items-center gap-2 text-[10px] text-[var(--muted)]">
-            <PendingBadge endpoint="POST /shifts/verify-pin" /> Demo PIN check
+          <p className="mt-3 rounded-lg border border-[var(--border)] p-3 text-xs leading-relaxed text-[var(--muted)]">
+            Tax totals and expected drawer balance are not configured yet.
+            Counted cash will be saved, but no cash variance will be calculated
+            until an opening float is recorded.
           </p>
 
-          <div className="mt-5 flex gap-3">
+          <div className="mt-6 flex justify-end gap-2">
             <button
+              type="button"
               onClick={onClose}
               disabled={busy}
-              className="min-h-12 flex-1 rounded-lg border border-[var(--border)] text-xs font-medium hover:bg-[var(--surface-raised)] disabled:opacity-40"
+              className="app-button"
             >
               Cancel
             </button>
+
             <button
-              disabled={pin.length !== 4 || busy}
-              onClick={() => void submit()}
-              className="min-h-12 flex-1 rounded-lg bg-[var(--accent)] text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+              type="button"
+              onClick={() => void closeBusinessDay()}
+              disabled={busy || !branchId || !accessToken}
+              className="app-button inline-flex items-center gap-2"
+              style={{
+                background: "var(--accent)",
+                color: "#fff",
+                borderColor: "var(--accent)",
+              }}
             >
-              {busy ? "Generating…" : "Confirm & Close"}
+              {busy ? "Saving report…" : "Confirm & close"}
             </button>
           </div>
         </div>
       ) : (
-        report && (
-          <div className="my-6 w-full max-w-[460px]">
-            <div
-              id="z-report-sheet"
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 text-xs"
-            >
-              <div className="text-center">
-                <p className="text-sm font-semibold">{report.restaurant}</p>
-                <p className="mt-1 text-[var(--muted)]">
-                  {report.branch} · {report.counter}
-                </p>
-                <p className="mt-3 text-[15px] font-semibold tracking-wide">Z-REPORT</p>
-                <p className="mt-1 font-mono text-[var(--muted)]">{report.number}</p>
-              </div>
-
-              <Rule />
-              <Row label="Business date" value={report.businessDate} />
-              <Row label="Shift" value={report.shift} />
-              <Row
-                label="Generated"
-                value={new Date(report.generatedAt).toLocaleString("en-IN")}
-              />
-              <Row label="Closed by" value={report.closedBy} />
-
-              <Rule />
-              <Heading>Sales summary</Heading>
-              <Row label="Total sales" value={money2(report.sales)} mono bold />
-              <Row label="Orders" value={String(report.orders)} mono />
-              <Row label="Average bill" value={money2(report.averageBill)} mono />
-              <Row label="CGST 2.5%" value={money2(report.cgst)} mono />
-              <Row label="SGST 2.5%" value={money2(report.sgst)} mono />
-
-              <Rule />
-              <Heading>Tender</Heading>
-              {report.tender.map((t) => (
-                <Row key={t.name} label={`${t.name} (${t.percent}%)`} value={money2(t.amount)} mono />
-              ))}
-
-              <Rule />
-              <Heading>Channels</Heading>
-              {report.channels.map((c) => (
-                <Row key={c.name} label={c.name} value={`${c.orders} orders`} mono />
-              ))}
-
-              <Rule />
-              <Heading>Cash reconciliation</Heading>
-              <Row label="Opening float" value={money2(report.drawerFloat)} mono />
-              <Row label="Expected in drawer" value={money2(report.expectedDrawer)} mono />
-              <Row
-                label="Counted cash"
-                value={report.countedCash === null ? "Not counted" : money2(report.countedCash)}
-                mono
-              />
-              {report.variance !== null && (
-                <Row
-                  label="Variance"
-                  value={`${report.variance > 0 ? "+" : ""}${money2(report.variance)}`}
-                  mono
-                  bold
-                />
-              )}
-
-              <Rule />
-              <Row label="Open exceptions" value={String(report.openExceptions)} mono />
-              <Row
-                label="86'd items"
-                value={report.eightySixed.length ? report.eightySixed.join(", ") : "None"}
-              />
-
-              <Rule />
-              <p className="text-center text-[10px] text-[var(--muted)]">
-                *** End of Z-Report ***
+        <div className="w-full max-w-[560px] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+          <div className="z-no-print flex items-center justify-between border-b border-[var(--border)] p-4">
+            <div>
+              <h2 className="font-semibold">
+                {alreadyClosed ? "Existing Z-Report" : "Z-Report saved"}
+              </h2>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                {activeReport.number}
               </p>
             </div>
 
-            <div className="z-no-print mt-4 flex flex-wrap items-center gap-3">
-              <PendingBadge endpoint="POST /shifts/close" />
-              <span className="text-[10px] text-[var(--muted)]">
-                Report is generated locally until the backend is wired.
-              </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-2 hover:bg-[var(--surface-raised)]"
+              aria-label="Close report"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div
+            id="z-report-sheet"
+            className="max-h-[70vh] space-y-5 overflow-y-auto p-6"
+          >
+            <div className="text-center">
+              <h3 className="text-lg font-bold">{activeReport.restaurant}</h3>
+              <p className="mt-1 text-sm">{activeReport.branch}</p>
+              <p className="mt-3 text-xs font-semibold uppercase tracking-widest">
+                Z-Report · {activeReport.shift}
+              </p>
+              <p className="mt-1 font-mono text-xs">{activeReport.number}</p>
             </div>
 
-            <div className="z-no-print mt-3 flex gap-3">
-              <button
-                onClick={() => window.print()}
-                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium hover:bg-[var(--surface-raised)]"
-              >
-                <Printer size={15} /> Print
-              </button>
-              <button
-                onClick={() => downloadCsv(report)}
-                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium hover:bg-[var(--surface-raised)]"
-              >
-                <Download size={15} /> CSV
-              </button>
-              <button
-                onClick={onClose}
-                className="min-h-11 flex-1 rounded-lg bg-[var(--accent)] text-xs font-semibold text-white"
-              >
-                Done
-              </button>
+            <div className="space-y-2 border-y border-[var(--border)] py-3 text-xs">
+              <InfoRow label="Business date" value={activeReport.businessDate} />
+              <InfoRow label="Generated" value={formatDate(activeReport.generatedAt)} />
+              <InfoRow label="Timezone" value={activeReport.timezone} />
+              <InfoRow label="Closed by" value={activeReport.closedBy} />
             </div>
+
+            <section>
+              <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                Financial summary
+              </h4>
+              <div className="space-y-3">
+                <InfoRow
+                  label="Collected sales"
+                  value={formatMoney(activeReport.sales, activeReport.currency)}
+                  strong
+                />
+                <InfoRow label="Successful payments" value={String(activeReport.paymentCount)} />
+                <InfoRow label="Orders created" value={String(activeReport.orders)} />
+                <InfoRow
+                  label="Order value"
+                  value={formatMoney(activeReport.orderValue, activeReport.currency)}
+                />
+                <InfoRow
+                  label="Average order value"
+                  value={formatMoney(activeReport.averageBill, activeReport.currency)}
+                />
+              </div>
+            </section>
+
+            <section>
+              <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                Payment methods
+              </h4>
+
+              {activeReport.tender.length === 0 ? (
+                <p className="text-sm text-[var(--muted)]">No successful payments recorded.</p>
+              ) : (
+                <div className="space-y-2">
+                  {activeReport.tender.map((item) => (
+                    <InfoRow
+                      key={item.method}
+                      label={`${item.name} · ${item.count} payments`}
+                      value={formatMoney(item.amount, activeReport.currency)}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section>
+              <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                Order channels
+              </h4>
+
+              {activeReport.channels.length === 0 ? (
+                <p className="text-sm text-[var(--muted)]">No orders recorded.</p>
+              ) : (
+                <div className="space-y-2">
+                  {activeReport.channels.map((item) => (
+                    <InfoRow
+                      key={item.type}
+                      label={item.name}
+                      value={`${item.orders} orders · ${item.share}%`}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-2 border-t border-[var(--border)] pt-4">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                Tax and cash reconciliation
+              </h4>
+              <InfoRow label="CGST" value="Not configured" />
+              <InfoRow label="SGST" value="Not configured" />
+              <InfoRow label="Opening cash float" value="Not recorded" />
+              <InfoRow label="Expected drawer cash" value="Unavailable" />
+              <InfoRow
+                label="Counted cash"
+                value={
+                  activeReport.cashDrawer.countedCash === null
+                    ? "Not entered"
+                    : formatMoney(
+                      activeReport.cashDrawer.countedCash,
+                      activeReport.currency,
+                    )
+                }
+              />
+              <InfoRow label="Cash variance" value="Unavailable" />
+            </section>
+
+            <p className="text-center text-[10px] text-[var(--muted)]">
+              Saved financial snapshot · {activeReport.timezone}
+            </p>
           </div>
-        )
+
+          <div className="z-no-print flex flex-wrap justify-end gap-2 border-t border-[var(--border)] p-4">
+            <button
+              type="button"
+              onClick={() => downloadCsv(activeReport)}
+              className="app-button inline-flex items-center gap-2"
+            >
+              <Download size={15} />
+              CSV
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="app-button inline-flex items-center gap-2"
+            >
+              <Printer size={15} />
+              Print
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="app-button"
+              style={{
+                background: "var(--accent)",
+                color: "#fff",
+                borderColor: "var(--accent)",
+              }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
-function Row({
+function InfoRow({
   label,
   value,
-  mono,
-  bold,
+  strong = false,
 }: {
   label: string;
   value: string;
-  mono?: boolean;
-  bold?: boolean;
+  strong?: boolean;
 }) {
   return (
-    <div className="flex justify-between gap-4 py-1">
+    <div className="flex items-start justify-between gap-4 text-sm">
       <span className="text-[var(--muted)]">{label}</span>
-      <span
-        className={`text-right ${mono ? "font-mono tabular-nums" : ""} ${bold ? "font-semibold" : "font-medium"}`}
-      >
+      <span className={`text-right ${strong ? "font-semibold" : "font-medium"}`}>
         {value}
       </span>
     </div>
   );
-}
-
-function Heading({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider">{children}</p>
-  );
-}
-
-function Rule() {
-  return <div className="my-3 border-t border-dashed border-[var(--border)]" />;
 }

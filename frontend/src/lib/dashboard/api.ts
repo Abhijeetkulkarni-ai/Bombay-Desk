@@ -1,5 +1,4 @@
-import { DEMO_MANAGER_PIN } from "./demo-data";
-import type { DashboardData, ZReport } from "./types";
+import type { DashboardData, Shift, ZReport } from "./types";
 
 export const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1"
@@ -11,18 +10,12 @@ const inflight = new Map<string, Promise<DashboardData>>();
 
 export const SESSION_EXPIRED = "SESSION_EXPIRED";
 
-/* -------------------------------------------------------------------------- */
-/* LIVE — GET /dashboard                                                       */
-/* -------------------------------------------------------------------------- */
-
 export async function fetchDashboard(opts: {
   userId: string;
   branchId: string;
   accessToken: string;
   force?: boolean;
 }): Promise<DashboardData> {
-  // Token is deliberately NOT part of the key, so a silent token refresh
-  // doesn't defeat the cache.
   const key = `${opts.userId}:${opts.branchId}`;
 
   if (!opts.force) {
@@ -65,25 +58,82 @@ export async function fetchDashboard(opts: {
   return request;
 }
 
-/* -------------------------------------------------------------------------- */
-/* PENDING — shift close / Z-Report                                            */
-/* Swap these two bodies for real calls when the backend ships them.           */
-/* -------------------------------------------------------------------------- */
+export async function submitZReport(opts: {
+  branchId: string;
+  accessToken: string;
+  shift: Shift;
+  countedCash: number | null;
+}): Promise<{ report: ZReport; alreadyClosed: boolean }> {
+  const response = await fetch(`${API_URL}/shifts/close`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${opts.accessToken}`,
+    },
+    body: JSON.stringify({
+      branch_id: opts.branchId,
+      shift: opts.shift,
+      counted_cash: opts.countedCash,
+    }),
+    cache: "no-store",
+  });
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const body = await response.json().catch(() => null);
 
-/** PENDING: POST /shifts/verify-pin  → { valid: boolean } */
-export async function verifyManagerPin(pin: string): Promise<boolean> {
-  await wait(250);
-  return pin === DEMO_MANAGER_PIN;
+  if (response.status === 401) {
+    throw new Error(SESSION_EXPIRED);
+  }
+
+  if (response.status === 409 && body?.report) {
+    return {
+      report: body.report as ZReport,
+      alreadyClosed: true,
+    };
+  }
+
+  if (!response.ok) {
+    throw new Error(body?.message ?? "Unable to generate Z-Report.");
+  }
+
+  if (!body?.report) {
+    throw new Error("The server did not return the saved Z-Report.");
+  }
+
+  return {
+    report: body.report as ZReport,
+    alreadyClosed: false,
+  };
 }
 
-/** PENDING: POST /shifts/close  body: ZReport → persisted Z-Report */
-export async function submitZReport(_report: ZReport): Promise<void> {
-  await wait(1200);
-}
+export async function getExistingZReport(opts: {
+  branchId: string;
+  accessToken: string;
+}): Promise<ZReport | null> {
+  const url = new URL(`${API_URL}/shifts/report`);
+  url.searchParams.set("branch_id", opts.branchId);
 
-/** Everything on the dashboard that still runs on demo data. */
+  const response = await fetch(url.toString(), {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${opts.accessToken}`,
+    },
+    cache: "no-store",
+  });
+
+  const body = await response.json().catch(() => null);
+
+  if (response.status === 401) {
+    throw new Error(SESSION_EXPIRED);
+  }
+
+  if (!response.ok) {
+    throw new Error(body?.message ?? "Unable to retrieve Z-Report.");
+  }
+
+  return body?.report ? (body.report as ZReport) : null;
+}
 export const PENDING_ENDPOINTS = [
   "GET /dashboard/hourly-sales",
   "GET /dashboard/comparison",
@@ -92,6 +142,4 @@ export const PENDING_ENDPOINTS = [
   "GET /dashboard/channels",
   "GET /dashboard/top-items",
   "GET /settings/tax",
-  "POST /shifts/verify-pin",
-  "POST /shifts/close",
 ] as const;

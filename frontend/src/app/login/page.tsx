@@ -313,57 +313,57 @@ export default function LoginPage() {
       {/* LOGIN AREA */}
       <section className="relative flex min-h-[100dvh] flex-col justify-center px-5 py-5 sm:px-10 lg:px-12 xl:h-full xl:min-h-0 xl:overflow-y-auto xl:px-12 xl:py-4 2xl:px-20">
         {/* Desktop register link */}
-        
-{/* Animated desktop register link */}
-<motion.div
-  initial={shouldReduceMotion ? false : { opacity: 0, y: -12 }}
-  animate={{ opacity: 1, y: 0 }}
-  transition={{ duration: 0.5, delay: 0.25 }}
-  className="absolute right-12 top-8 z-20 hidden xl:block 2xl:right-20"
->
-  <motion.div
-    whileHover={shouldReduceMotion ? undefined : { y: -2 }}
-    whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
-    transition={{ type: "spring", stiffness: 400, damping: 20 }}
-  >
-    <Link
-      href="/register"
-      className="group inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-[12px] font-medium text-[var(--muted)] transition-all duration-300 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--ink)]"
-    >
-      New restaurant?
 
-      <span className="font-semibold text-[var(--accent)]">
-        Create account
-      </span>
+        {/* Animated desktop register link */}
+        <motion.div
+          initial={shouldReduceMotion ? false : { opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.25 }}
+          className="absolute right-12 top-8 z-20 hidden xl:block 2xl:right-20"
+        >
+          <motion.div
+            whileHover={shouldReduceMotion ? undefined : { y: -2 }}
+            whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+            transition={{ type: "spring", stiffness: 400, damping: 20 }}
+          >
+            <Link
+              href="/register"
+              className="group inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-[12px] font-medium text-[var(--muted)] transition-all duration-300 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--ink)]"
+            >
+              New restaurant?
 
-      <motion.svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        animate={
-          shouldReduceMotion
-            ? {}
-            : { x: [0, 3, 0] }
-        }
-        transition={{
-          duration: 1.5,
-          repeat: Infinity,
-          ease: "easeInOut",
-        }}
-        className="text-[var(--accent)]"
-      >
-        <path
-          d="M5 12H19M13 6L19 12L13 18"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </motion.svg>
-    </Link>
-  </motion.div>
-</motion.div>
+              <span className="font-semibold text-[var(--accent)]">
+                Create account
+              </span>
+
+              <motion.svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                animate={
+                  shouldReduceMotion
+                    ? {}
+                    : { x: [0, 3, 0] }
+                }
+                transition={{
+                  duration: 1.5,
+                  repeat: Infinity,
+                  ease: "easeInOut",
+                }}
+                className="text-[var(--accent)]"
+              >
+                <path
+                  d="M5 12H19M13 6L19 12L13 18"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </motion.svg>
+            </Link>
+          </motion.div>
+        </motion.div>
 
         {/* Mobile brand */}
         <motion.div
@@ -724,7 +724,31 @@ export default function LoginPage() {
               Continue with Google
             </motion.button>
           </motion.div>
+          {/* Cashier access */}
+          <motion.div
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...fadeTransition, delay: 0.35 }}
+            className="mt-5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] p-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[12px] font-semibold text-[var(--ink)]">
+                  Cashier access
+                </p>
+                <p className="mt-1 text-[11px] text-[var(--muted)]">
+                  Set up your cashier account using your restaurant's invitation.
+                </p>
+              </div>
 
+              <Link
+                href="/cashier/activate"
+                className="shrink-0 rounded-[var(--radius-button)] border border-[var(--accent)] px-3 py-2 text-[11px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--accent-foreground)]"
+              >
+                Activate account →
+              </Link>
+            </div>
+          </motion.div>
           {/* Footer links */}
           <motion.div
             initial={shouldReduceMotion ? false : { opacity: 0 }}

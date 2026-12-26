@@ -340,6 +340,14 @@ export default function POSPage() {
       return setError("No active table session to pay.");
     }
 
+    const canPay = bill.orders.every((order) =>
+      ["served", "completed"].includes(order.status),
+    );
+
+    if (!canPay) {
+      return setError("Payment is available only after all orders are served.");
+    }
+
     const amount = Math.max(0, Number(bill.total ?? 0));
 
     if (amount <= 0) {
@@ -564,6 +572,10 @@ export default function POSPage() {
           lines: bill.items,
           totals: bill,
           currency,
+          canPay: bill.orders.every((order) =>
+            ["served", "completed"].includes(order.status),
+          ),
+          payDisabledReason: "Payment will be available once all orders are served.",
           method,
           onMethod: setMethod,
           reference,

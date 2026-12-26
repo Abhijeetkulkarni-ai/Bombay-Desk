@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
 import { useBranch } from "@/app/contexts/BranchContext";
+import { useAuth } from "@/app/contexts/AuthContext";
 import { createClient } from "@/lib/supabase/client";
 import {
   API_URL,
@@ -34,22 +35,13 @@ import {
   PENDING_ENDPOINTS,
   SESSION_EXPIRED,
 } from "@/lib/dashboard/api";
-import {
-  COUNTER_NAME,
-  DEMO_DASHBOARD,
-  DEMO_DELTA,
-  DEMO_DISHES,
-  INITIAL_EXCEPTIONS,
-} from "@/lib/dashboard/demo-data";
+
 import {
   deriveChannels,
-  deriveDrawer,
   deriveShiftMetrics,
-  deriveTax,
   deriveTender,
   formatRole,
   money,
-  money2,
 } from "@/lib/dashboard/derive";
 import type {
   DashboardData,
@@ -58,7 +50,7 @@ import type {
   ZReport,
 } from "@/lib/dashboard/types";
 
-import { LiveBadge, PendingBadge, Status, VegMark } from "./badges";
+import { LiveBadge, PendingBadge, Status } from "./badges";
 import { RevenueChart } from "./revenue-chart";
 import { ZReportDialog } from "./z-report-dialog";
 import { BombayDeskLogo } from "@/components/brand/bombay-desk-logoi";
@@ -122,14 +114,12 @@ export default function DashboardClient() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
-  const [demoMode, setDemoMode] = useState(false);
   const [userName, setUserName] = useState("Admin");
   const [launchIntroPending, setLaunchIntroPending] = useState(false);
   const [showLaunchIntro, setShowLaunchIntro] = useState(false);
 
   const [shift, setShift] = useState<Shift>("All Day");
-  const [exceptions, setExceptions] = useState<ExceptionItem[]>(INITIAL_EXCEPTIONS);
-  const [disabledDishes, setDisabledDishes] = useState<string[]>([]);
+  const [exceptions, setExceptions] = useState<ExceptionItem[]>([]);
   const [zOpen, setZOpen] = useState(false);
   const [lastZ, setLastZ] = useState<ZReport | null>(null);
   const [online, setOnline] = useState(true);
@@ -137,6 +127,7 @@ export default function DashboardClient() {
   const [today, setToday] = useState("");
 
   const { activeBranchId, activeBranch, initialized: branchInitialized } = useBranch();
+  const { accessToken } = useAuth();
   const latestBranchId = useRef(activeBranchId);
   const rootRef = useRef<HTMLElement | null>(null);
   const supabase = useMemo(() => createClient(), []);
@@ -249,7 +240,6 @@ export default function DashboardClient() {
         });
 
         if (latestBranchId.current !== branchId) return;
-        setDemoMode(false);
         setDashboard(result);
       } catch (err) {
         if (latestBranchId.current !== branchId) return;
@@ -277,13 +267,6 @@ export default function DashboardClient() {
     void loadDashboard();
   }, [branchInitialized, activeBranchId, loadDashboard]);
 
-  function enableDemoData() {
-    setError("");
-    setDemoMode(true);
-    setDashboard(DEMO_DASHBOARD);
-    setUserName(DEMO_DASHBOARD.user?.name ?? "Admin");
-  }
-
   /* ------------------------------- DERIVED ------------------------------- */
 
   const restaurantName = dashboard?.restaurant?.name || "Your Restaurant";
@@ -294,18 +277,31 @@ export default function DashboardClient() {
   const occupancy = dashboard?.stats?.tableOccupancy ?? 0;
   const tables = dashboard?.tables;
 
-  const metrics = useMemo(
-    () => deriveShiftMetrics(dashboard?.stats, shift),
-    [dashboard?.stats, shift],
-  );
-  const tender = useMemo(() => deriveTender(metrics.sales), [metrics.sales]);
-  const tax = useMemo(() => deriveTax(metrics.sales), [metrics.sales]);
-  const drawer = useMemo(() => deriveDrawer(tender), [tender]);
-  const channels = useMemo(() => deriveChannels(metrics.orders), [metrics.orders]);
 
-  const eightySixed = DEMO_DISHES.filter((d) => disabledDishes.includes(d.id)).map(
-    (d) => d.name,
+  const metrics = useMemo(
+    () =>
+      deriveShiftMetrics(
+        dashboard?.stats,
+        shift,
+        dashboard?.financials,
+      ),
+    [dashboard?.stats, dashboard?.financials, shift],
   );
+
+  const tender = useMemo(
+    () => deriveTender(dashboard?.financials),
+    [dashboard?.financials],
+  );
+
+  const channels = useMemo(
+    () => deriveChannels(dashboard?.financials),
+    [dashboard?.financials],
+  );
+  // No real cash-drawer or tax source is currently connected.
+  const tax = { cgst: null as number | null, sgst: null as number | null };
+  const drawer = { float: null as number | null, expected: null as number | null };
+
+
   const isAllDay = shift === "All Day";
   const channelColors = ["var(--ink)", "var(--muted)", "var(--accent)", "var(--warn)"];
 
@@ -327,29 +323,6 @@ export default function DashboardClient() {
     toast.success("Exception resolved");
   }
 
-  function toggleDish(id: string, name: string) {
-    const disabling = !disabledDishes.includes(id);
-    setDisabledDishes((cur) =>
-      disabling ? [...cur, id] : cur.filter((x) => x !== id),
-    );
-
-    if (disabling) {
-      toast(`${name} marked 86`, {
-        description: "This item is unavailable on the menu.",
-        action: {
-          label: "Undo",
-          onClick: () => {
-            setDisabledDishes((cur) => cur.filter((x) => x !== id));
-            toast.success(`${name} restored`);
-          },
-        },
-        duration: 5000,
-      });
-    } else {
-      toast.success(`${name} restored`);
-    }
-  }
-
   /* ------------------------------- LOADING ------------------------------- */
 
   if (!branchInitialized || loading) {
@@ -358,67 +331,67 @@ export default function DashboardClient() {
 
         <div className="app-content space-y-6" style={fullWidth}>
 
-                  <AnimatePresence>
-          {showLaunchIntro && (
-            <motion.div
-              key="dashboard-launch"
-              initial={{ opacity: 1 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, scale: 1.025 }}
-              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--bg)]"
-            >
+          <AnimatePresence>
+            {showLaunchIntro && (
               <motion.div
-                initial={{ opacity: 0, y: 24, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-                className="flex flex-col items-center px-6 text-center"
+                key="dashboard-launch"
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0, scale: 1.025 }}
+                transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--bg)]"
               >
                 <motion.div
-                  initial={{ opacity: 0, y: 12, scale: 0.94 }}
+                  initial={{ opacity: 0, y: 24, scale: 0.96 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex flex-col items-center px-6 text-center"
                 >
-                  <BombayDeskLogo />
+                  <motion.div
+                    initial={{ opacity: 0, y: 12, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <BombayDeskLogo />
+                  </motion.div>
+
+                  <motion.p
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.35, duration: 0.5 }}
+                    className="mt-8 text-xs font-bold tracking-[0.25em] text-[var(--accent)]"
+                  >
+                    BOMBAY DESK
+                  </motion.p>
+
+                  <motion.h1
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.5, duration: 0.55 }}
+                    className="mt-4 text-3xl font-semibold tracking-tight text-[var(--ink)] sm:text-4xl"
+                  >
+                    Welcome to your desk.
+                  </motion.h1>
+
+                  <motion.p
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ delay: 0.75, duration: 0.5 }}
+                    className="mt-3 text-sm text-[var(--muted)]"
+                  >
+                    {activeBranch?.name || "Your restaurant"} is ready.
+                  </motion.p>
+
+                  <motion.div
+                    initial={{ opacity: 0, scaleX: 0 }}
+                    animate={{ opacity: 1, scaleX: 1 }}
+                    transition={{ delay: 0.9, duration: 0.7 }}
+                    className="mt-9 h-[2px] w-32 origin-center rounded-full bg-[var(--accent)]"
+                  />
                 </motion.div>
-
-                <motion.p
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.35, duration: 0.5 }}
-                  className="mt-8 text-xs font-bold tracking-[0.25em] text-[var(--accent)]"
-                >
-                  BOMBAY DESK
-                </motion.p>
-
-                <motion.h1
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.5, duration: 0.55 }}
-                  className="mt-4 text-3xl font-semibold tracking-tight text-[var(--ink)] sm:text-4xl"
-                >
-                  Welcome to your desk.
-                </motion.h1>
-
-                <motion.p
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.75, duration: 0.5 }}
-                  className="mt-3 text-sm text-[var(--muted)]"
-                >
-                  {activeBranch?.name || "Your restaurant"} is ready.
-                </motion.p>
-
-                <motion.div
-                  initial={{ opacity: 0, scaleX: 0 }}
-                  animate={{ opacity: 1, scaleX: 1 }}
-                  transition={{ delay: 0.9, duration: 0.7 }}
-                  className="mt-9 h-[2px] w-32 origin-center rounded-full bg-[var(--accent)]"
-                />
               </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            )}
+          </AnimatePresence>
           <div className="animate-pulse space-y-3">
             <div className="h-3 w-32 rounded bg-[var(--surface-raised)]" />
             <div className="h-10 w-72 max-w-full rounded bg-[var(--surface-raised)]" />
@@ -463,13 +436,6 @@ export default function DashboardClient() {
                 <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
                 Try again
               </button>
-              <button
-                type="button"
-                onClick={enableDemoData}
-                className="app-button inline-flex items-center justify-center"
-              >
-                Preview with demo data
-              </button>
               <Link href="/onboarding" className="app-button inline-flex items-center justify-center">
                 Check onboarding
               </Link>
@@ -488,28 +454,17 @@ export default function DashboardClient() {
     <main ref={rootRef} className="app-main" style={{ ...themeVars, ...fullWidth }}>
       <div className="app-content w-full min-w-0 space-y-5" style={fullWidth}>
         {/* Banners */}
-        {demoMode && (
-          <Banner tone="warn">
-            Preview mode — the live dashboard API was unreachable, so everything on this page is demo data.
-          </Banner>
-        )}
         {!online && (
           <Banner tone="warn" icon={<WifiOff size={14} />}>
             You&apos;re offline. Figures shown are from the last successful load.
           </Banner>
         )}
-        {!activeBranchId && !demoMode && (
+        {!activeBranchId && (
           <Banner tone="warn">No branch selected — choose a branch to load live figures.</Banner>
         )}
         {lastZ && (
           <Banner tone="ok" icon={<CheckCircle2 size={14} />}>
-            {lastZ.shift} shift closed · {lastZ.number} ·{" "}
-            <button
-              onClick={() => setZOpen(true)}
-              className="font-semibold underline underline-offset-2"
-            >
-              Close another shift
-            </button>
+            {lastZ.shift} shift closed · {lastZ.number}
           </Banner>
         )}
 
@@ -534,7 +489,7 @@ export default function DashboardClient() {
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <div className="app-status inline-flex items-center gap-2">
                   <span className="h-2 w-2 rounded-full bg-[var(--ok)]" />
-                  {branchName} · {COUNTER_NAME}
+                  {branchName} · POS
                 </div>
                 {today && (
                   <span className="flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
@@ -551,7 +506,7 @@ export default function DashboardClient() {
               <button
                 type="button"
                 onClick={() => void loadDashboard(true)}
-                disabled={refreshing || demoMode}
+                disabled={refreshing}
                 className="app-button inline-flex items-center gap-2"
               >
                 <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
@@ -589,12 +544,19 @@ export default function DashboardClient() {
             {SHIFTS.map((value) => (
               <button
                 key={value}
+                type="button"
                 role="tab"
                 aria-selected={shift === value}
+                disabled={value !== "All Day"}
                 onClick={() => setShift(value)}
+                title={
+                  value !== "All Day"
+                    ? "Shift-specific reporting is not connected yet."
+                    : undefined
+                }
                 className={`min-h-9 rounded-md px-4 text-[11px] font-medium transition-colors ${shift === value
                   ? "bg-[var(--surface-raised)] text-[var(--ink)]"
-                  : "text-[var(--muted)] hover:text-[var(--ink)]"
+                  : "cursor-not-allowed text-[var(--muted)] opacity-40"
                   }`}
               >
                 {value}
@@ -615,26 +577,26 @@ export default function DashboardClient() {
         {/* KPI CARDS */}
         <section className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard
-            title={isAllDay ? "Today's sales" : `${shift} sales`}
+            title="Collected today"
             value={money(metrics.sales)}
-            helper={isAllDay ? "Revenue recorded today" : "Estimated shift split"}
+            helper={`${dashboard?.financials?.paymentCount ?? 0} successful payments`}
             icon={DollarSign}
-            pending={!isAllDay}
           />
+
           <MetricCard
             title="Orders"
             value={metrics.orders.toLocaleString("en-IN")}
-            helper={isAllDay ? "Orders recorded today" : "Estimated shift split"}
+            helper="Orders recorded today"
             icon={ShoppingCart}
-            pending={!isAllDay}
           />
+
           <MetricCard
             title="Average order"
             value={money(metrics.average)}
             helper="Average order value"
             icon={CreditCard}
-            pending={!isAllDay}
           />
+
           <MetricCard
             title="Table occupancy"
             value={`${occupancy}%`}
@@ -649,22 +611,17 @@ export default function DashboardClient() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <p className="flex items-center gap-2 text-xs text-[var(--muted)]">
-                  Net sales {isAllDay ? <LiveBadge /> : <PendingBadge endpoint="GET /dashboard?shift=" />}
+                  Collected revenue <LiveBadge />
                 </p>
-                <div className="mt-2 flex flex-wrap items-baseline gap-3">
-                  <h2 className="font-mono text-[36px] font-semibold tracking-[-0.055em] tabular-nums sm:text-[43px]">
-                    {money(metrics.sales)}
-                  </h2>
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ok)]">
-                    <ArrowUpRight size={14} />
-                    {DEMO_DELTA[shift]}
-                  </span>
-                  <PendingBadge endpoint="GET /dashboard/comparison" />
-                </div>
-                <p className="mt-1 text-[10px] text-[var(--muted)]">Compared with last week</p>
+                <h2 className="mt-2 font-mono text-[36px] font-semibold tracking-[-0.055em] tabular-nums sm:text-[43px]">
+                  {money(metrics.sales)}
+                </h2>
+                <p className="mt-1 text-[10px] text-[var(--muted)]">
+                  Successful payments recorded today
+                </p>
               </div>
               <span className="rounded-md border border-[var(--border)] px-3 py-2 text-[10px] text-[var(--muted)]">
-                {shift} performance
+                All-day performance
               </span>
             </div>
 
@@ -672,9 +629,9 @@ export default function DashboardClient() {
               <Mini label="Orders" value={String(metrics.orders)} />
               <Mini label="Average bill" value={money(metrics.average)} />
               <div className="col-span-2 sm:col-span-1">
-                <p className="text-[10px] text-[var(--muted)]">Sales trend</p>
-                <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-[var(--ok)]">
-                  <TrendingUp size={15} /> Above last week
+                <p className="text-[10px] text-[var(--muted)]">Payment count</p>
+                <p className="mt-1 text-sm font-semibold">
+                  {dashboard?.financials?.paymentCount ?? 0} successful payments
                 </p>
               </div>
             </div>
@@ -682,10 +639,10 @@ export default function DashboardClient() {
             <div className="mt-5 flex items-center justify-between gap-3">
               <div>
                 <h3 className="flex items-center gap-2 text-xs font-semibold">
-                  Hourly revenue <PendingBadge endpoint="GET /dashboard/hourly-sales" />
+                  Hourly collected revenue <LiveBadge />
                 </h3>
                 <p className="mt-1 text-[10px] text-[var(--muted)]">
-                  Revenue distribution · 12:00–23:00
+                  Actual payment amounts grouped by local hour
                 </p>
               </div>
               <span className="text-[10px] text-[var(--muted)]">Hover points for details</span>
@@ -862,7 +819,7 @@ export default function DashboardClient() {
                       <span className="font-mono text-xs font-semibold tabular-nums">{money(t.amount)}</span>
                     </div>
                     <div className="mt-1 flex justify-between text-[10px] text-[var(--muted)]">
-                      <span>{t.name === "Cash" ? `Drawer expected ${money(drawer.expected)}` : t.detail}</span>
+                      <span>{t.name === "Cash" ? `Drawer expected: Not configured` : t.detail}</span>
                       <span className="font-mono tabular-nums">{t.percent}%</span>
                     </div>
                   </div>
@@ -873,11 +830,11 @@ export default function DashboardClient() {
             <div className="mt-5 rounded-lg border border-[var(--border)] p-3">
               <div className="flex justify-between text-[10px]">
                 <span className="text-[var(--muted)]">Cash drawer float</span>
-                <span className="font-mono tabular-nums">{money(drawer.float)}</span>
+                <span className="font-mono tabular-nums">Not configured</span>
               </div>
               <div className="mt-2 flex justify-between text-xs font-semibold">
                 <span>Expected drawer</span>
-                <span className="font-mono tabular-nums">{money(drawer.expected)}</span>
+                <span className="font-mono tabular-nums">Not configured</span>
               </div>
             </div>
 
@@ -886,8 +843,8 @@ export default function DashboardClient() {
                 Tax collected <PendingBadge endpoint="GET /settings/tax" />
               </p>
               <div className="grid grid-cols-2 gap-3">
-                <Mini label="CGST · 2.5%" value={money2(tax.cgst)} small />
-                <Mini label="SGST · 2.5%" value={money2(tax.sgst)} small />
+                <Mini label="CGST" value="Not configured" small />
+                <Mini label="SGST" value="Not configured" small />
               </div>
             </div>
           </Card>
@@ -950,47 +907,13 @@ export default function DashboardClient() {
               right={<PendingBadge endpoint="GET /dashboard/top-items" />}
             />
 
-            <div className="space-y-1">
-              {DEMO_DISHES.map((dish) => {
-                const unavailable = disabledDishes.includes(dish.id);
-                return (
-                  <div
-                    key={dish.id}
-                    className={`rounded-lg border border-transparent p-2 transition-colors ${unavailable ? "opacity-50" : "hover:border-[var(--border)]"
-                      }`}
-                  >
-                    <div className="flex items-start gap-2">
-                      <VegMark type={dish.type} />
-                      <div className="min-w-0 flex-1">
-                        <p className={`text-xs font-medium ${unavailable ? "line-through" : ""}`}>
-                          {dish.name}
-                        </p>
-                        <p className="mt-1 font-mono text-[10px] tabular-nums text-[var(--muted)]">
-                          {dish.units} units sold
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => toggleDish(dish.id, dish.name)}
-                        className={`flex min-h-10 shrink-0 items-center justify-center rounded-md border px-2 text-[10px] font-medium ${unavailable
-                          ? "border-[var(--ok)] text-[var(--ok)]"
-                          : "border-[var(--border)] hover:bg-[var(--surface-raised)]"
-                          }`}
-                      >
-                        {unavailable ? "Restore" : "86"}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-3 border-t border-[var(--border)] pt-4 text-[9px] text-[var(--muted)]">
-              <span className="flex items-center gap-1.5">
-                <VegMark type="veg" /> Veg
-              </span>
-              <span className="flex items-center gap-1.5">
-                <VegMark type="nonveg" /> Non-Veg
-              </span>
+            <div className="rounded-lg border border-dashed border-[var(--border)] p-5 text-center">
+              <p className="text-sm font-medium text-[var(--ink)]">
+                Menu performance unavailable
+              </p>
+              <p className="mt-2 text-xs leading-5 text-[var(--muted)]">
+                Top-selling items will appear here when the dashboard top-items API is connected.
+              </p>
             </div>
           </Card>
         </div>
@@ -1039,8 +962,8 @@ export default function DashboardClient() {
               <SystemRow label="Authentication" value="Connected" />
               <SystemRow label="Restaurant" value={dashboard?.restaurant ? "Connected" : "Missing"} />
               <SystemRow label="Branch" value={dashboard?.branch ? "Connected" : "Not configured"} />
-              <SystemRow label="Dashboard API" value={demoMode ? "Demo" : "Online"} />
-              <SystemRow label="Z-Report API" value="Pending" />
+              <SystemRow label="Dashboard API" value={online ? "Online" : "Offline"} />
+              <SystemRow label="Z-Report API" value="Connected" />
             </div>
 
             <details className="mt-4 text-[10px] text-[var(--muted)]">
@@ -1059,7 +982,7 @@ export default function DashboardClient() {
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] py-4 text-[10px] text-[var(--muted)]">
           <span>Bombay Desk · Operations</span>
           <span>
-            {COUNTER_NAME} · {branchName}
+            POS · {branchName}
           </span>
         </footer>
       </div>
@@ -1068,22 +991,11 @@ export default function DashboardClient() {
         open={zOpen}
         onClose={() => setZOpen(false)}
         onClosed={setLastZ}
+        branchId={activeBranchId}
+        accessToken={accessToken}
         shift={shift}
-        sales={metrics.sales}
-        orders={metrics.orders}
-        average={metrics.average}
-        tender={tender}
-        cgst={tax.cgst}
-        sgst={tax.sgst}
-        channels={channels}
-        drawerFloat={drawer.float}
-        expectedDrawer={drawer.expected}
-        openExceptions={exceptions.length}
-        eightySixed={eightySixed}
         restaurant={restaurantName}
         branch={branchName}
-        counter={COUNTER_NAME}
-        closedBy={userName}
       />
     </main>
   );

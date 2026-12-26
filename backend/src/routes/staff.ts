@@ -1,0 +1,1251 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import argon2 from "argon2";
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import { getRedis } from "../config/redis.js";
+import { env } from "../config/env.js";
+
+/* ============================================================================
+ * TYPES
+ * ========================================================================== */
+
+interface RegisterCashierBody {
+  restaurantId?: string;
+  branchId?: string;
+  fullName?: string;
+  phone?: string;
+}
+interface ActivateCashierPinBody {
+  activationCode: string;
+  pin: string;
+}
+interface CreateDevicePairingBody {
+  restaurantId?: string;
+  branchId?: string;
+  deviceName?: string;
+}
+
+interface RedeemDevicePairingBody {
+  pairingCode?: string;
+}
+interface AuthenticatedUser {
+  id: string;
+}
+class StaffHttpError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "StaffHttpError";
+  }
+}
+/* ============================================================================
+ * SUPABASE
+ * ========================================================================== */
+
+function getSupabase(): SupabaseClient {
+  if (!env.supabaseUrl || !env.supabaseServiceRoleKey) {
+    throw new Error("Supabase server configuration is missing.");
+  }
+
+  return createClient(env.supabaseUrl, env.supabaseServiceRoleKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+}
+
+/* ============================================================================
+ * HELPERS
+ * ========================================================================== */
+
+function normalize(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFKC")
+    .trim();
+}
+
+function getBearerToken(request: FastifyRequest): string {
+  const authorization = request.headers.authorization;
+
+  if (!authorization) {
+    throw new StaffHttpError(401, "Authorization token required.");
+  }
+
+  const match = authorization.match(/^Bearer\s+(\S+)$/i);
+
+  if (!match?.[1]) {
+    throw new StaffHttpError(401, "Invalid authorization header.");
+  }
+
+  return match[1];
+}
+
+async function getAuthenticatedUser(
+  supabase: SupabaseClient,
+  request: FastifyRequest,
+): Promise<AuthenticatedUser> {
+  const token = getBearerToken(request);
+
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser(token);
+
+  if (error || !user) {
+    throw new StaffHttpError(401, "Invalid or expired session.");
+  }
+
+  return { id: user.id };
+}
+
+function isValidStaffDomain(domain: string): boolean {
+  if (domain.length > 253) return false;
+
+  const labels = domain.split(".");
+  if (labels.length < 2) return false;
+
+  for (let i = 0; i < labels.length; i++) {
+    const label = labels[i];
+
+    if (label.length < 1 || label.length > 63) return false;
+    if (label.startsWith("-") || label.endsWith("-")) return false;
+
+    for (const char of label) {
+      const code = char.charCodeAt(0);
+      const isLetter = code >= 97 && code <= 122;
+      const isDigit = code >= 48 && code <= 57;
+
+      if (!isLetter && !isDigit && char !== "-") return false;
+
+      if (i === labels.length - 1 && !isLetter) return false;
+    }
+  }
+
+  const tld = labels[labels.length - 1];
+  return tld.length >= 2;
+}
+
+function getStaffEmailDomain(): string {
+  const domain = env.staffAuthEmailDomain.trim().toLowerCase();
+
+  if (!domain || domain.includes("@") || !isValidStaffDomain(domain)) {
+    throw new Error("Invalid staff authentication email domain configuration.");
+  }
+
+  return domain;
+}
+
+function generateStaffEmail(domain: string): string {
+  const uniqueId = randomBytes(16).toString("hex");
+  return `cashier.${uniqueId}@${domain}`;
+}
+
+function generateTemporaryPassword(): string {
+  return randomBytes(48).toString("base64url");
+}
+
+function generateActivationCode(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+function hashActivationCode(code: string): string {
+  return `\\x${createHash("sha256").update(code, "utf8").digest("hex")}`;
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+function hashSecret(value: string): string {
+  return `\\x${createHash("sha256").update(value, "utf8").digest("hex")}`;
+}
+
+async function enforceDeviceRateLimit(
+  key: string,
+  maxRequests: number,
+  windowSeconds: number,
+): Promise<void> {
+  let redis;
+
+  try {
+    redis = await getRedis();
+
+    if (!redis) {
+      throw new Error("Redis unavailable");
+    }
+
+    const count = await redis.incr(key);
+
+    if (count === 1) {
+      await redis.expire(key, windowSeconds);
+    }
+
+    if (count > maxRequests) {
+      throw new StaffHttpError(
+        429,
+        "Too many requests. Please try again later.",
+      );
+    }
+  } catch (error) {
+    if (error instanceof StaffHttpError) {
+      throw error;
+    }
+
+    throw new StaffHttpError(
+      503,
+      "Device authentication service is temporarily unavailable.",
+    );
+  }
+}
+/* ============================================================================
+ * ROUTES
+ * ========================================================================== */
+
+export async function staffRoutes(app: FastifyInstance) {
+  app.post(
+    "/staff/cashiers",
+    {
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["restaurantId", "branchId", "fullName"],
+          properties: {
+            restaurantId: {
+              type: "string",
+              format: "uuid",
+            },
+            branchId: {
+              type: "string",
+              format: "uuid",
+            },
+            fullName: {
+              type: "string",
+              minLength: 2,
+              maxLength: 120,
+            },
+            phone: {
+              type: "string",
+              maxLength: 30,
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      let createdAuthUserId: string | null = null;
+
+      try {
+        const body = request.body as RegisterCashierBody;
+
+        const restaurantId = normalize(body.restaurantId);
+
+        const branchId = normalize(body.branchId);
+
+        const fullName = normalize(body.fullName);
+
+        const phone = normalize(body.phone);
+
+        if (!isUuid(restaurantId) || !isUuid(branchId)) {
+          return reply.code(400).send({
+            success: false,
+            message: "Invalid restaurant or branch ID.",
+          });
+        }
+
+        if (fullName.length < 2 || fullName.length > 120) {
+          return reply.code(400).send({
+            success: false,
+            message: "Cashier name must be between 2 and 120 characters.",
+          });
+        }
+
+        if (phone.length > 30) {
+          return reply.code(400).send({
+            success: false,
+            message: "Phone number is too long.",
+          });
+        }
+
+        const ttl = env.staffActivationTtlMinutes;
+
+        if (!Number.isInteger(ttl) || ttl < 5 || ttl > 1440) {
+          throw new Error(
+            "Staff activation expiry must be between 5 and 1440 minutes.",
+          );
+        }
+
+        const supabase = getSupabase();
+
+        /* ------------------------------------------------------------
+         * 1. VERIFY OWNER AUTH SESSION
+         * ---------------------------------------------------------- */
+
+        const actor = await getAuthenticatedUser(supabase, request);
+
+        /* ------------------------------------------------------------
+         * 2. VERIFY ACTIVE OWNER MEMBERSHIP
+         * ---------------------------------------------------------- */
+
+        const { data: membership, error: membershipError } = await supabase
+          .from("restaurant_members")
+          .select("restaurant_id, role, is_active")
+          .eq("restaurant_id", restaurantId)
+          .eq("user_id", actor.id)
+          .eq("role", "owner")
+          .eq("is_active", true)
+          .maybeSingle();
+
+        if (membershipError) {
+          throw new Error("Unable to verify restaurant permissions.");
+        }
+
+        if (!membership) {
+          return reply.code(403).send({
+            success: false,
+            message: "Active restaurant owner permission required.",
+          });
+        }
+
+        /* ------------------------------------------------------------
+         * 3. VERIFY ACTIVE RESTAURANT
+         * ---------------------------------------------------------- */
+
+        const { data: restaurant, error: restaurantError } = await supabase
+          .from("restaurants")
+          .select("id, name, is_active")
+          .eq("id", restaurantId)
+          .eq("is_active", true)
+          .maybeSingle();
+
+        if (restaurantError) {
+          throw new Error("Unable to verify restaurant.");
+        }
+
+        if (!restaurant) {
+          return reply.code(404).send({
+            success: false,
+            message: "Active restaurant not found.",
+          });
+        }
+
+        /* ------------------------------------------------------------
+         * 4. VERIFY ACTIVE BRANCH
+         * ---------------------------------------------------------- */
+
+        const { data: branch, error: branchError } = await supabase
+          .from("branches")
+          .select("id, name, restaurant_id, is_active")
+          .eq("id", branchId)
+          .eq("restaurant_id", restaurantId)
+          .eq("is_active", true)
+          .maybeSingle();
+
+        if (branchError) {
+          throw new Error("Unable to verify branch.");
+        }
+
+        if (!branch) {
+          return reply.code(404).send({
+            success: false,
+            message: "Active branch not found in this restaurant.",
+          });
+        }
+
+        /* ------------------------------------------------------------
+         * 5. VERIFY OWNER BRANCH ASSIGNMENT
+         * ---------------------------------------------------------- */
+
+        const { data: branchMembership, error: branchMembershipError } =
+          await supabase
+            .from("branch_members")
+            .select("id")
+            .eq("branch_id", branchId)
+            .eq("restaurant_id", restaurantId)
+            .eq("user_id", actor.id)
+            .eq("is_active", true)
+            .maybeSingle();
+
+        if (branchMembershipError) {
+          throw new Error("Unable to verify owner branch access.");
+        }
+
+        if (!branchMembership) {
+          return reply.code(403).send({
+            success: false,
+            message: "You are not assigned to this branch.",
+          });
+        }
+
+        /* ------------------------------------------------------------
+         * 6. CREATE PRIVATE SUPABASE AUTH IDENTITY
+         *
+         * The generated password is never returned or logged.
+         * email_confirm avoids sending a confirmation email.
+         * ---------------------------------------------------------- */
+
+        const domain = getStaffEmailDomain();
+        const email = generateStaffEmail(domain);
+        const temporaryPassword = generateTemporaryPassword();
+
+        const { data: authData, error: authError } =
+          await supabase.auth.admin.createUser({
+            email,
+            password: temporaryPassword,
+            email_confirm: true,
+            user_metadata: {
+              account_type: "staff",
+              role: "cashier",
+              full_name: fullName,
+            },
+          });
+
+        if (authError || !authData.user) {
+          request.log.error(
+            {
+              error: authError?.message,
+            },
+            "Cashier Auth identity creation failed.",
+          );
+
+          return reply.code(502).send({
+            success: false,
+            message: "Unable to create cashier authentication identity.",
+          });
+        }
+
+        createdAuthUserId = authData.user.id;
+
+        /* ------------------------------------------------------------
+         * 7. GENERATE ONE-TIME ACTIVATION CODE
+         * ---------------------------------------------------------- */
+
+        const activationCode = generateActivationCode();
+
+        const activationCodeHash = hashActivationCode(activationCode);
+
+        const expiresAt = new Date(Date.now() + ttl * 60 * 1000).toISOString();
+
+        /* ------------------------------------------------------------
+         * 8. REGISTER CASHIER THROUGH SECURE SQL FUNCTION
+         * ---------------------------------------------------------- */
+
+        const { data: registration, error: registrationError } =
+          await supabase.rpc("register_cashier_v1", {
+            p_actor_user_id: actor.id,
+            p_user_id: authData.user.id,
+            p_restaurant_id: restaurantId,
+            p_branch_id: branchId,
+            p_full_name: fullName,
+            p_email: email,
+            p_phone: phone || null,
+            p_activation_code_hash: activationCodeHash,
+            p_expires_at: expiresAt,
+          });
+
+        if (registrationError || !registration?.success) {
+          throw new Error(
+            registrationError?.message ??
+              "Cashier database registration failed.",
+          );
+        }
+
+        /* ------------------------------------------------------------
+         * 9. RETURN ONE-TIME ACTIVATION CODE
+         *
+         * Never return the generated Auth password or private email.
+         * ---------------------------------------------------------- */
+
+        createdAuthUserId = null;
+
+        return reply.code(201).send({
+          success: true,
+          message:
+            "Cashier registered successfully. Save the activation code; it will not be shown again.",
+          cashier: {
+            userId: authData.user.id,
+            fullName,
+            role: "cashier",
+            restaurantId,
+            restaurantName: restaurant.name,
+            branchId,
+            branchName: branch.name,
+            pinSetupRequired: true,
+          },
+          activation: {
+            code: activationCode,
+            expiresAt,
+            expiresInMinutes: ttl,
+          },
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+        request.log.error(
+          {
+            error: error instanceof Error ? error.message : "Unknown error",
+            createdAuthUserId,
+          },
+          "Cashier registration failed.",
+        );
+
+        /* ------------------------------------------------------------
+         * 10. COMPENSATING CLEANUP
+         * ---------------------------------------------------------- */
+
+        if (createdAuthUserId) {
+          try {
+            const supabase = getSupabase();
+
+            const { error: deleteError } =
+              await supabase.auth.admin.deleteUser(createdAuthUserId);
+
+            if (deleteError) {
+              request.log.error(
+                {
+                  userId: createdAuthUserId,
+                  error: deleteError.message,
+                },
+                "URGENT: Failed to clean up orphaned cashier Auth identity.",
+              );
+            }
+          } catch (cleanupError) {
+            request.log.error(
+              {
+                userId: createdAuthUserId,
+                error:
+                  cleanupError instanceof Error
+                    ? cleanupError.message
+                    : "Unknown cleanup error",
+              },
+              "URGENT: Cashier Auth cleanup failed.",
+            );
+          }
+        }
+
+        return reply.code(500).send({
+          success: false,
+          message:
+            "Cashier registration failed. No activation code was issued.",
+        });
+      }
+    },
+  );
+  /* ==========================================================================
+   * CASHIER PIN ACTIVATION — PUBLIC, ONE-TIME CODE
+   * ======================================================================== */
+
+  app.post(
+    "/staff/cashiers/activate",
+    {
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["activationCode", "pin"],
+          properties: {
+            activationCode: {
+              type: "string",
+              minLength: 43,
+              maxLength: 43,
+              pattern: "^[A-Za-z0-9_-]{43}$",
+            },
+            pin: {
+              type: "string",
+              minLength: 6,
+              maxLength: 6,
+              pattern: "^[0-9]{6}$",
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const body = request.body as ActivateCashierPinBody;
+
+        const activationCode = body.activationCode.trim();
+        const pin = body.pin;
+
+        if (!/^[A-Za-z0-9_-]{43}$/.test(activationCode)) {
+          throw new StaffHttpError(400, "Invalid activation code.");
+        }
+
+        if (!/^\d{6}$/.test(pin)) {
+          throw new StaffHttpError(400, "PIN must contain exactly six digits.");
+        }
+
+        const pepper = env.staffPinPepperV1;
+        const pepperVersion = env.staffPinPepperVersion;
+
+        if (
+          !pepper ||
+          pepper.length < 32 ||
+          !Number.isInteger(pepperVersion) ||
+          pepperVersion !== 1
+        ) {
+          request.log.error("Cashier PIN pepper configuration is invalid.");
+
+          throw new StaffHttpError(
+            503,
+            "PIN activation is temporarily unavailable.",
+          );
+        }
+
+        const activationCodeHash = hashActivationCode(activationCode);
+
+        // Rate-limit by client IP and by activation code.
+        // Hash identifiers before using them as Redis keys.
+        const ipKey = createHash("sha256")
+          .update(request.ip, "utf8")
+          .digest("hex");
+
+        const codeKey = createHash("sha256")
+          .update(activationCode, "utf8")
+          .digest("hex");
+
+        await enforceDeviceRateLimit(
+          `staff:cashier-activation:ip:${ipKey}`,
+          10,
+          900,
+        );
+
+        await enforceDeviceRateLimit(
+          `staff:cashier-activation:code:${codeKey}`,
+          5,
+          900,
+        );
+
+        // Pepper the PIN before Argon2id hashing.
+        const pinMaterial = createHmac("sha256", pepper)
+          .update(pin, "utf8")
+          .digest("hex");
+
+        const pinHash = await argon2.hash(pinMaterial, {
+          type: argon2.argon2id,
+          memoryCost: 19456,
+          timeCost: 2,
+          parallelism: 1,
+          hashLength: 32,
+        });
+
+        const supabase = getSupabase();
+
+        const { data, error } = await supabase.rpc("activate_cashier_pin_v1", {
+          p_activation_code_hash: activationCodeHash,
+          p_pin_hash: pinHash,
+          p_pepper_version: pepperVersion,
+        });
+
+        if (error) {
+          request.log.error(
+            {
+              error: error.message,
+              code: error.code,
+            },
+            "Cashier PIN activation database operation failed.",
+          );
+
+          throw new StaffHttpError(
+            500,
+            "PIN activation failed. Please try again.",
+          );
+        }
+
+        const result = data as {
+          success?: boolean;
+          message?: string;
+        } | null;
+
+        if (!result?.success) {
+          throw new StaffHttpError(
+            400,
+            result?.message || "Activation code is invalid or expired.",
+          );
+        }
+
+        return reply.code(200).send({
+          success: true,
+          message:
+            "PIN activated successfully. You can now sign in on your restaurant device.",
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          {
+            error: error instanceof Error ? error.message : "Unknown error",
+          },
+          "Cashier PIN activation failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "PIN activation failed. Please try again.",
+        });
+      }
+    },
+  );
+  /* ==========================================================================
+   * DEVICE PAIRING CODE CREATION — OWNER ONLY
+   * ======================================================================== */
+
+  app.post(
+    "/staff/devices/pairing-codes",
+    {
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["restaurantId", "branchId", "deviceName"],
+          properties: {
+            restaurantId: { type: "string", format: "uuid" },
+            branchId: { type: "string", format: "uuid" },
+            deviceName: {
+              type: "string",
+              minLength: 2,
+              maxLength: 100,
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const body = request.body as CreateDevicePairingBody;
+
+        const restaurantId = normalize(body.restaurantId);
+        const branchId = normalize(body.branchId);
+        const deviceName = normalize(body.deviceName);
+
+        if (!isUuid(restaurantId) || !isUuid(branchId)) {
+          throw new StaffHttpError(400, "Invalid restaurant or branch ID.");
+        }
+
+        if (deviceName.length < 2 || deviceName.length > 100) {
+          throw new StaffHttpError(400, "Invalid device name.");
+        }
+
+        const supabase = getSupabase();
+        const actor = await getAuthenticatedUser(supabase, request);
+
+        await enforceDeviceRateLimit(
+          `staff:device-pair:create:${actor.id}`,
+          10,
+          3600,
+        );
+
+        const pairingCode = randomBytes(32).toString("base64url");
+        const codeHash = hashSecret(pairingCode);
+
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
+        const { data, error } = await supabase.rpc(
+          "create_staff_device_pairing_v1",
+          {
+            p_actor_user_id: actor.id,
+            p_restaurant_id: restaurantId,
+            p_branch_id: branchId,
+            p_device_name: deviceName,
+            p_code_hash: codeHash,
+            p_expires_at: expiresAt,
+          },
+        );
+
+        if (error || !data?.success) {
+          request.log.error(
+            { error: error?.message },
+            "Device pairing-code creation failed.",
+          );
+
+          throw new StaffHttpError(
+            500,
+            "Unable to create device pairing code.",
+          );
+        }
+
+        return reply.code(201).send({
+          success: true,
+          message: "Pairing code created. It can only be used once.",
+          pairing: {
+            id: data.pairing_id,
+            code: pairingCode,
+            expiresAt: data.expires_at ?? expiresAt,
+            expiresInMinutes: 10,
+          },
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          { error: error instanceof Error ? error.message : "Unknown error" },
+          "Device pairing-code endpoint failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to create device pairing code.",
+        });
+      }
+    },
+  );
+
+  /* ==========================================================================
+   * DEVICE PAIRING REDEMPTION — ONE TIME
+   * ======================================================================== */
+
+  app.post(
+    "/staff/devices/pair",
+    {
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["pairingCode"],
+          properties: {
+            pairingCode: {
+              type: "string",
+              minLength: 40,
+              maxLength: 50,
+              pattern: "^[A-Za-z0-9_-]+$",
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const body = request.body as RedeemDevicePairingBody;
+        const pairingCode = normalize(body.pairingCode);
+
+        if (!/^[A-Za-z0-9_-]{40,50}$/.test(pairingCode)) {
+          throw new StaffHttpError(400, "Invalid pairing code.");
+        }
+
+        const ipHash = createHash("sha256")
+          .update(request.ip, "utf8")
+          .digest("hex");
+
+        await enforceDeviceRateLimit(
+          `staff:device-pair:redeem:${ipHash}`,
+          10,
+          900,
+        );
+
+        const supabase = getSupabase();
+
+        // Generate a separate permanent device credential.
+        const deviceToken = randomBytes(32).toString("base64url");
+
+        const { data, error } = await supabase.rpc(
+          "redeem_staff_device_pairing_v1",
+          {
+            p_code_hash: hashSecret(pairingCode),
+            p_device_token_hash: hashSecret(deviceToken),
+          },
+        );
+
+        if (error || !data?.success) {
+          request.log.warn(
+            {
+              errorCode: error?.code,
+            },
+            "Device pairing redemption failed.",
+          );
+
+          if (error?.code === "P0001") {
+            throw new StaffHttpError(
+              400,
+              "Pairing code is invalid, expired, or already used.",
+            );
+          }
+
+          throw new StaffHttpError(
+            500,
+            "Unable to complete device registration.",
+          );
+        }
+
+        return reply.code(201).send({
+          success: true,
+          message:
+            "Device registered. Store the device token securely; it will not be shown again.",
+          device: {
+            id: data.device_id,
+            name: data.device_name,
+            restaurantId: data.restaurant_id,
+            branchId: data.branch_id,
+          },
+          credentials: {
+            deviceToken,
+            tokenType: "Bearer",
+          },
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          { error: error instanceof Error ? error.message : "Unknown error" },
+          "Device pairing redemption endpoint failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to register device.",
+        });
+      }
+    },
+  );
+
+  /* ==========================================================================
+   * DEVICE REVOCATION — OWNER ONLY
+   * ======================================================================== */
+
+  app.post(
+    "/staff/devices/:deviceId/revoke",
+    {
+      schema: {
+        params: {
+          type: "object",
+          additionalProperties: false,
+          required: ["deviceId"],
+          properties: {
+            deviceId: {
+              type: "string",
+              format: "uuid",
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const params = request.params as {
+          deviceId: string;
+        };
+
+        const deviceId = normalize(params.deviceId);
+
+        if (!isUuid(deviceId)) {
+          throw new StaffHttpError(400, "Invalid device ID.");
+        }
+
+        const supabase = getSupabase();
+        const actor = await getAuthenticatedUser(supabase, request);
+
+        await enforceDeviceRateLimit(
+          `staff:device-revoke:${actor.id}`,
+          20,
+          3600,
+        );
+
+        const { data, error } = await supabase.rpc("revoke_staff_device_v1", {
+          p_actor_user_id: actor.id,
+          p_device_id: deviceId,
+        });
+
+        if (error || !data?.success) {
+          if (error?.code === "P0001") {
+            throw new StaffHttpError(
+              403,
+              "Unable to revoke this device. Check that it exists and you have owner access.",
+            );
+          }
+
+          request.log.error(
+            { errorCode: error?.code },
+            "Device revocation failed.",
+          );
+
+          throw new StaffHttpError(500, "Unable to revoke device.");
+        }
+
+        return reply.code(200).send({
+          success: true,
+          message: "Device revoked successfully.",
+          device: {
+            id: data.device_id,
+            revoked: data.device_revoked,
+            sessionsRevoked: data.sessions_revoked,
+          },
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          {
+            error: error instanceof Error ? error.message : "Unknown error",
+          },
+          "Device revocation endpoint failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to revoke device.",
+        });
+      }
+    },
+  );
+
+  /* ==========================================================================
+   * DEVICE LIST — OWNER ONLY
+   * ======================================================================== */
+
+  app.get(
+    "/staff/devices",
+    {
+      schema: {
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          required: ["restaurantId", "branchId"],
+          properties: {
+            restaurantId: {
+              type: "string",
+              format: "uuid",
+            },
+            branchId: {
+              type: "string",
+              format: "uuid",
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const query = request.query as {
+          restaurantId: string;
+          branchId: string;
+        };
+
+        const restaurantId = normalize(query.restaurantId);
+        const branchId = normalize(query.branchId);
+
+        if (!isUuid(restaurantId) || !isUuid(branchId)) {
+          throw new StaffHttpError(400, "Invalid restaurant or branch ID.");
+        }
+
+        const supabase = getSupabase();
+        const actor = await getAuthenticatedUser(supabase, request);
+
+        await enforceDeviceRateLimit(`staff:device-list:${actor.id}`, 60, 3600);
+
+        const { data, error } = await supabase.rpc("list_staff_devices_v1", {
+          p_actor_user_id: actor.id,
+          p_restaurant_id: restaurantId,
+          p_branch_id: branchId,
+        });
+
+        if (error) {
+          if (error.code === "P0001" || error.code === "42501") {
+            throw new StaffHttpError(
+              403,
+              "You do not have permission to view devices for this branch.",
+            );
+          }
+
+          request.log.error(
+            { errorCode: error.code },
+            "Staff device listing failed.",
+          );
+
+          throw new StaffHttpError(500, "Unable to load registered devices.");
+        }
+
+        const devices = (data ?? []).map(
+          (device: {
+            device_id: string;
+            restaurant_id: string;
+            branch_id: string;
+            device_name: string;
+            is_active: boolean;
+            registered_at: string;
+            last_used_at: string | null;
+            revoked_at: string | null;
+          }) => ({
+            id: device.device_id,
+            restaurantId: device.restaurant_id,
+            branchId: device.branch_id,
+            name: device.device_name,
+            isActive: device.is_active,
+            registeredAt: device.registered_at,
+            lastUsedAt: device.last_used_at,
+            revokedAt: device.revoked_at,
+          }),
+        );
+
+        return reply.code(200).send({
+          success: true,
+          devices,
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          {
+            error: error instanceof Error ? error.message : "Unknown error",
+          },
+          "Staff device listing endpoint failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to load registered devices.",
+        });
+      }
+    },
+  );
+
+  /* ==========================================================================
+   * STAFF MEMBER LIST — OWNER ONLY
+   * ======================================================================== */
+
+  app.get(
+    "/staff/members",
+    {
+      schema: {
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          required: ["restaurantId", "branchId"],
+          properties: {
+            restaurantId: {
+              type: "string",
+              format: "uuid",
+            },
+            branchId: {
+              type: "string",
+              format: "uuid",
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const query = request.query as {
+          restaurantId: string;
+          branchId: string;
+        };
+
+        const restaurantId = normalize(query.restaurantId);
+        const branchId = normalize(query.branchId);
+
+        if (!isUuid(restaurantId) || !isUuid(branchId)) {
+          throw new StaffHttpError(400, "Invalid restaurant or branch ID.");
+        }
+
+        const supabase = getSupabase();
+        const actor = await getAuthenticatedUser(supabase, request);
+
+        await enforceDeviceRateLimit(`staff:member-list:${actor.id}`, 60, 3600);
+
+        const { data, error } = await supabase.rpc("list_staff_members_v1", {
+          p_actor_user_id: actor.id,
+          p_restaurant_id: restaurantId,
+          p_branch_id: branchId,
+        });
+
+        if (error) {
+          if (error.code === "P0001" || error.code === "42501") {
+            throw new StaffHttpError(
+              403,
+              "You do not have permission to view staff for this branch.",
+            );
+          }
+
+          request.log.error(
+            { errorCode: error.code },
+            "Staff member listing failed.",
+          );
+
+          throw new StaffHttpError(500, "Unable to load staff members.");
+        }
+
+        const members = (data ?? []).map(
+          (member: {
+            user_id: string;
+            full_name: string;
+            email: string | null;
+            phone: string | null;
+            avatar_url: string | null;
+            job_title: string | null;
+            role: string;
+            is_active: boolean;
+            pin_configured: boolean;
+            joined_at: string;
+          }) => ({
+            id: member.user_id,
+            name: member.full_name,
+            email: member.email,
+            phone: member.phone,
+            avatarUrl: member.avatar_url,
+            jobTitle: member.job_title,
+            role: member.role,
+            isActive: member.is_active,
+            pinConfigured: member.pin_configured,
+            joinedAt: member.joined_at,
+          }),
+        );
+
+        return reply.code(200).send({
+          success: true,
+          members,
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          {
+            error: error instanceof Error ? error.message : "Unknown error",
+          },
+          "Staff member listing endpoint failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to load staff members.",
+        });
+      }
+    },
+  );
+}

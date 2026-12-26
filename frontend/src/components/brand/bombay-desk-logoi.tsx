@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useId, type HTMLAttributes } from "react";
@@ -11,87 +10,43 @@ type BombayDeskLogoProps = {
   className?: string;
 } & Omit<HTMLAttributes<HTMLDivElement>, keyof MotionProps>;
 
-function BombayDeskMark({ size }: { size: number }) {
-  const id = useId().replace(/:/g, "");
-  const gradientId = `bd-mark-gradient-${id}`;
-  const highlightId = `bd-mark-highlight-${id}`;
+const LEFT = "M1 8H29L12 25V37H1V8Z";
+const RIGHT = "M33 15L49 32V49H20L37 32L20 26L33 15Z";
+
+const mix = (color: string, amount: number) =>
+  `color-mix(in srgb, var(--accent) ${amount}%, ${color})`;
+
+function BombayDeskMark({ size, labelled }: { size: number; labelled: boolean }) {
+  const gradient = `bd-mark-${useId().replace(/:/g, "")}`;
 
   return (
     <svg
       viewBox="0 0 50 50"
       width={size}
       height={size}
-      xmlns="http://www.w3.org/2000/svg"
-      role="img"
-      aria-label="Bombay Desk mark"
       className="block shrink-0"
-      style={{
-        filter:
-          "drop-shadow(0 2px 3px rgba(0,0,0,0.20)) drop-shadow(0 0 4px rgba(217,83,56,0.12))",
-      }}
+      // Hidden from screen readers when the name is already shown as text
+      {...(labelled
+        ? { role: "img", "aria-label": "Bombay Desk" }
+        : { "aria-hidden": true })}
+      style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.2))" }}
     >
       <defs>
-        <linearGradient
-          id={gradientId}
-          x1="0"
-          y1="0"
-          x2="1"
-          y2="1"
-        >
-          <stop offset="0%" stopColor="#FFAA8D" />
-          <stop offset="38%" stopColor="#E76B4D" />
-          <stop offset="72%" stopColor="#C84B31" />
-          <stop offset="100%" stopColor="#963923" />
-        </linearGradient>
-
-        <linearGradient
-          id={highlightId}
-          x1="0"
-          y1="0"
-          x2="0.8"
-          y2="1"
-        >
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity=".7" />
-          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" style={{ stopColor: mix("white", 55) }} />
+          <stop offset="50%" style={{ stopColor: "var(--accent)" }} />
+          <stop offset="100%" style={{ stopColor: mix("black", 70) }} />
         </linearGradient>
       </defs>
-
-      {/* Left brand element */}
+      <path d={LEFT} fill={`url(#${gradient})`} />
+      <path d={RIGHT} fill={`url(#${gradient})`} />
       <path
-        d="M1 8H29L12 25V37H1V8Z"
-        fill={`url(#${gradientId})`}
-        stroke="#FFB49A"
-        strokeOpacity=".55"
-        strokeWidth=".7"
-        strokeLinejoin="round"
-      />
-
-      {/* Right brand element */}
-      <path
-        d="M33 15L49 32V49H20L37 32L20 26L33 15Z"
-        fill={`url(#${gradientId})`}
-        stroke="#FFB49A"
-        strokeOpacity=".55"
-        strokeWidth=".7"
-        strokeLinejoin="round"
-      />
-
-      {/* Subtle highlights */}
-      <path
-        d="M1 8H29L12 25"
+        d="M1 8H29L12 25M33 15L49 32"
         fill="none"
-        stroke={`url(#${highlightId})`}
-        strokeWidth="1.2"
+        stroke="#fff"
+        strokeOpacity=".45"
         strokeLinecap="round"
         strokeLinejoin="round"
-      />
-
-      <path
-        d="M33 15L49 32"
-        fill="none"
-        stroke={`url(#${highlightId})`}
-        strokeWidth="1.2"
-        strokeLinecap="round"
       />
     </svg>
   );
@@ -104,97 +59,53 @@ export function BombayDeskLogo({
   className = "",
   ...props
 }: BombayDeskLogoProps) {
-  const shouldReduceMotion = useReducedMotion();
-
+  const reduce = useReducedMotion();
   const safeSize = Math.max(22, Math.min(size, 64));
-  const scale = safeSize / 50;
 
-  const nameSize = Math.max(13, Math.min(27, safeSize * 0.54));
-  const subtitleSize = Math.max(8, Math.min(11, safeSize * 0.21));
-
-  const initial = shouldReduceMotion
-    ? false
-    : { opacity: 0, y: 7 };
+  const rise = (delay: number) => ({
+    initial: reduce ? false : { opacity: 0, y: 7 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: 0.45, delay },
+  });
 
   return (
     <motion.div
-      initial={initial}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={
-        shouldReduceMotion
-          ? undefined
-          : { y: -2 }
-      }
-      transition={{
-        duration: 0.5,
-        ease: [0.22, 1, 0.36, 1],
-      }}
-      className={`group inline-flex max-w-full min-w-0 items-center gap-2.5 text-[var(--ink)] sm:gap-3 ${className}`}
+      {...rise(0)}
+      whileHover={reduce ? undefined : "hover"}
+      className={`inline-flex min-w-0 max-w-full items-center gap-2.5 text-[var(--ink)] sm:gap-3 ${className}`}
       {...props}
     >
       <motion.div
-        initial={
-          shouldReduceMotion
-            ? false
-            : { scale: 0.85, rotate: -4 }
-        }
-        animate={{ scale: 1, rotate: 0 }}
-        whileHover={
-          shouldReduceMotion
-            ? undefined
-            : { scale: 1.06, rotate: 2 }
-        }
-        transition={{
-          type: "spring",
-          stiffness: 240,
-          damping: 17,
-          delay: 0.05,
-        }}
         className="relative shrink-0"
+        variants={{ hover: { scale: 1.07, rotate: 3 } }}
+        transition={{ type: "spring", stiffness: 240, damping: 17 }}
       >
         <motion.div
-          className="absolute inset-1 rounded-xl bg-[#D95338]/25 blur-lg"
+          className="absolute inset-1 rounded-xl bg-[var(--accent)] blur-lg"
           initial={{ opacity: 0 }}
-          whileHover={
-            shouldReduceMotion
-              ? undefined
-              : { opacity: 1 }
-          }
-          transition={{ duration: 0.25 }}
+          variants={{ hover: { opacity: 0.35 } }}
         />
-
         <div className="relative">
-          <BombayDeskMark size={safeSize} />
+          <BombayDeskMark size={safeSize} labelled={!showName} />
         </div>
       </motion.div>
 
       {(showName || showSubtitle) && (
-        <div className="flex min-w-0 max-w-full flex-col justify-center overflow-hidden">
+        <div className="flex min-w-0 flex-col justify-center">
           {showName && (
             <motion.span
-              initial={initial}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.12 }}
-              className="block truncate whitespace-nowrap font-bold leading-[1.1] tracking-[-0.045em]"
-              style={{
-                fontSize: `${nameSize}px`,
-                textShadow: "0 1px 0 rgba(255,255,255,0.06)",
-              }}
+              {...rise(0.12)}
+              className="block truncate font-bold leading-[1.1] tracking-[-0.03em]"
+              style={{ fontSize: Math.max(13, Math.min(27, safeSize * 0.54)) }}
             >
               Bombay Desk
             </motion.span>
           )}
-
           {showSubtitle && (
             <motion.span
-              initial={initial}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.2 }}
-              className="mt-1 block truncate whitespace-nowrap font-medium leading-none text-[var(--muted)]"
-              style={{
-                fontSize: `${subtitleSize}px`,
-                letterSpacing: `${Math.max(0.7, 1.1 * scale)}px`,
-              }}
+              {...rise(0.2)}
+              className="mt-1 block truncate font-medium leading-none tracking-[0.08em] text-[var(--muted)]"
+              style={{ fontSize: Math.max(8, Math.min(11, safeSize * 0.21)) }}
             >
               RESTAURANT OPERATIONS
             </motion.span>

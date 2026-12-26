@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -7,29 +6,37 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock3,
+  Copy,
   Mail,
   MoreHorizontal,
-  Pencil,
   Phone,
   Plus,
   Search,
   ShieldCheck,
-  Trash2,
   UserPlus,
   Users,
   X,
+  KeyRound,
+  RefreshCw,
+  AlertCircle,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useActiveBranch } from "@/hooks/pos/useActiveBranch";
+import {
+  listStaffMembers,
+  registerCashier,
+  type StaffMember as ApiStaffMember,
+  type CashierRegistrationResponse,
+} from "@/lib/api/staff";
 
 type StaffRole =
-  | "Administrator"
   | "Manager"
   | "Cashier"
   | "Waiter"
-  | "Chef"
-  | "Kitchen Staff";
+  | "Kitchen"
+  | "Inventory";
 
-type StaffStatus = "Active" | "Inactive" | "On Leave";
+type StaffStatus = "Active" | "Inactive";
 
 type StaffMember = {
   id: string;
@@ -38,141 +45,73 @@ type StaffMember = {
   phone: string;
   email: string;
   branch: string;
-  shift: string;
   joined: string;
   status: StaffStatus;
-  orders: number;
-  hours: number;
+  pinConfigured: boolean;
   avatar: string;
 };
 
-const initialStaff: StaffMember[] = [
-  {
-    id: "STF-001",
-    name: "John Doe",
-    role: "Administrator",
-    phone: "+91 98765 12001",
-    email: "john@BOMBAY DESK.demo",
-    branch: "Main Branch",
-    shift: "09:00 AM – 06:00 PM",
-    joined: "Jan 04, 2025",
-    status: "Active",
-    orders: 186,
-    hours: 172,
-    avatar: "JD",
-  },
-  {
-    id: "STF-002",
-    name: "Priya Sharma",
-    role: "Manager",
-    phone: "+91 98765 12002",
-    email: "priya@BOMBAY DESK.demo",
-    branch: "Main Branch",
-    shift: "02:00 PM – 11:00 PM",
-    joined: "Mar 18, 2025",
-    status: "Active",
-    orders: 142,
-    hours: 164,
-    avatar: "PS",
-  },
-  {
-    id: "STF-003",
-    name: "Rahul Verma",
-    role: "Cashier",
-    phone: "+91 98765 12003",
-    email: "rahul@BOMBAY DESK.demo",
-    branch: "Main Branch",
-    shift: "10:00 AM – 07:00 PM",
-    joined: "Apr 11, 2025",
-    status: "Active",
-    orders: 128,
-    hours: 158,
-    avatar: "RV",
-  },
-  {
-    id: "STF-004",
-    name: "Anjali Patil",
-    role: "Waiter",
-    phone: "+91 98765 12004",
-    email: "anjali@BOMBAY DESK.demo",
-    branch: "Main Branch",
-    shift: "12:00 PM – 09:00 PM",
-    joined: "Jun 08, 2025",
-    status: "Active",
-    orders: 116,
-    hours: 151,
-    avatar: "AP",
-  },
-  {
-    id: "STF-005",
-    name: "Vikram Rao",
-    role: "Chef",
-    phone: "+91 98765 12005",
-    email: "vikram@BOMBAY DESK.demo",
-    branch: "Main Branch",
-    shift: "04:00 PM – 12:00 AM",
-    joined: "Feb 20, 2025",
-    status: "Active",
-    orders: 198,
-    hours: 178,
-    avatar: "VR",
-  },
-  {
-    id: "STF-006",
-    name: "Sneha Kulkarni",
-    role: "Kitchen Staff",
-    phone: "+91 98765 12006",
-    email: "sneha@BOMBAY DESK.demo",
-    branch: "Main Branch",
-    shift: "03:00 PM – 11:00 PM",
-    joined: "Jul 12, 2025",
-    status: "Active",
-    orders: 174,
-    hours: 165,
-    avatar: "SK",
-  },
-  {
-    id: "STF-007",
-    name: "Arjun Mehta",
-    role: "Waiter",
-    phone: "+91 98765 12007",
-    email: "arjun@BOMBAY DESK.demo",
-    branch: "Main Branch",
-    shift: "11:00 AM – 08:00 PM",
-    joined: "Aug 04, 2025",
-    status: "On Leave",
-    orders: 94,
-    hours: 132,
-    avatar: "AM",
-  },
-  {
-    id: "STF-008",
-    name: "Neha Kapoor",
-    role: "Cashier",
-    phone: "+91 98765 12008",
-    email: "neha@BOMBAY DESK.demo",
-    branch: "Main Branch",
-    shift: "05:00 PM – 01:00 AM",
-    joined: "Oct 16, 2025",
-    status: "Inactive",
-    orders: 76,
-    hours: 104,
-    avatar: "NK",
-  },
-];
-
 const roles: Array<StaffRole | "All Roles"> = [
   "All Roles",
-  "Administrator",
   "Manager",
   "Cashier",
   "Waiter",
-  "Chef",
-  "Kitchen Staff",
+  "Kitchen",
+  "Inventory",
 ];
 
+function formatDate(value: string) {
+  if (!value) return "—";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
+
+function getInitials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
+function mapApiStaff(member: ApiStaffMember): StaffMember {
+  const roleMap: Record<string, StaffRole> = {
+    manager: "Manager",
+    cashier: "Cashier",
+    waiter: "Waiter",
+    kitchen: "Kitchen",
+    inventory: "Inventory",
+  };
+
+  return {
+    id: member.id,
+    name: member.name,
+    role: roleMap[member.role] ?? "Cashier",
+    phone: member.phone ?? "",
+    email: member.email ?? "",
+    branch: "Current branch",
+    joined: formatDate(member.joinedAt),
+    status: member.isActive ? "Active" : "Inactive",
+    pinConfigured: member.pinConfigured,
+    avatar: getInitials(member.name),
+  };
+}
+
 export default function StaffPage() {
-  const [staff, setStaff] = useState(initialStaff);
+  const { branchId, initialized } = useActiveBranch();
+
+  const [restaurantId, setRestaurantId] = useState("");
+  const [staff, setStaff] = useState<StaffMember[]>([]);
   const [search, setSearch] = useState("");
   const [activeRole, setActiveRole] =
     useState<StaffRole | "All Roles">("All Roles");
@@ -180,7 +119,56 @@ export default function StaffPage() {
     useState<StaffStatus | "All">("All");
   const [selectedStaff, setSelectedStaff] =
     useState<StaffMember | null>(null);
+
   const [showAddModal, setShowAddModal] = useState(false);
+  const [activation, setActivation] =
+    useState<CashierRegistrationResponse["activation"] | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    setRestaurantId(
+      window.localStorage.getItem("active_restaurant_id") ?? "",
+    );
+  }, []);
+
+  const loadStaff = useCallback(async () => {
+    if (!restaurantId || !branchId) {
+      setStaff([]);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      setLoadError("");
+      setRefreshing(true);
+
+      const response = await listStaffMembers({
+        restaurantId,
+        branchId,
+      });
+
+      setStaff(response.members.map(mapApiStaff));
+    } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "Unable to load staff members.",
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [restaurantId, branchId]);
+
+  useEffect(() => {
+    if (!initialized || !restaurantId) return;
+
+    void loadStaff();
+  }, [initialized, restaurantId, branchId, refreshKey, loadStaff]);
 
   const filteredStaff = useMemo(() => {
     const query = search.toLowerCase().trim();
@@ -207,27 +195,32 @@ export default function StaffPage() {
     (member) => member.status === "Active",
   ).length;
 
-  const onLeave = staff.filter(
-    (member) => member.status === "On Leave",
+  const inactiveStaff = staff.filter(
+    (member) => member.status === "Inactive",
   ).length;
 
-  const totalHours = staff.reduce(
-    (sum, member) => sum + member.hours,
-    0,
-  );
+  const pendingPin = staff.filter(
+    (member) => !member.pinConfigured,
+  ).length;
 
-  function addStaff(member: StaffMember) {
-    setStaff((current) => [member, ...current]);
+  const frontOfHouse = staff.filter((member) =>
+    ["Manager", "Cashier", "Waiter"].includes(member.role),
+  ).length;
+
+  const kitchenTeam = staff.filter(
+    (member) => member.role === "Kitchen",
+  ).length;
+
+  function handleRegistered(
+    result: CashierRegistrationResponse,
+  ) {
     setShowAddModal(false);
+    setActivation(result.activation);
+    setRefreshKey((current) => current + 1);
   }
 
-  function deleteStaff(id: string) {
-    setStaff((current) =>
-      current.filter((member) => member.id !== id),
-    );
-
-    setSelectedStaff(null);
-  }
+  const ready =
+    initialized && Boolean(restaurantId) && Boolean(branchId);
 
   return (
     <main className="app-main min-h-screen w-full min-w-0 overflow-x-clip bg-[var(--bg)] text-[var(--ink)]">
@@ -250,71 +243,98 @@ export default function StaffPage() {
             <h1 className="app-page-title">Staff</h1>
 
             <p className="app-page-description">
-              Manage your team, roles, shifts and access.
+              Manage your team, roles and staff access.
             </p>
           </div>
 
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="app-button app-button-primary h-10 w-fit gap-2 px-4"
-          >
-            <Plus size={16} />
-            Add staff
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadStaff()}
+              disabled={!ready || refreshing}
+              className="app-button app-button-secondary h-10 gap-2 px-3"
+            >
+              <RefreshCw
+                size={14}
+                className={refreshing ? "animate-spin" : ""}
+              />
+              Refresh
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowAddModal(true)}
+              disabled={!ready}
+              className="app-button app-button-primary h-10 w-fit gap-2 px-4"
+            >
+              <Plus size={16} />
+              Add staff
+            </button>
+          </div>
         </div>
+
+        {!ready && (
+          <div className="app-card mt-6 flex items-start gap-3 p-4">
+            <AlertCircle
+              size={18}
+              className="mt-0.5 shrink-0 text-[var(--accent)]"
+            />
+            <div>
+              <p className="text-sm font-semibold text-[var(--ink)]">
+                Workspace not ready
+              </p>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                Select an active restaurant and branch to view its staff.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Metrics */}
         <div className="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <MetricCard
             label="Total staff"
             value={staff.length.toString()}
-            helper="All team members"
+            helper="Registered team members"
             icon={Users}
           />
 
           <MetricCard
             label="Active staff"
             value={activeStaff.toString()}
-            helper="Currently working"
+            helper="Active branch memberships"
             icon={CheckCircle2}
           />
 
           <MetricCard
-            label="On leave"
-            value={onLeave.toString()}
-            helper="Currently unavailable"
+            label="Inactive staff"
+            value={inactiveStaff.toString()}
+            helper="Inactive memberships"
             icon={Clock3}
           />
 
           <MetricCard
-            label="Staff hours"
-            value={`${totalHours}h`}
-            helper="Tracked this period"
-            icon={BriefcaseBusiness}
+            label="PIN setup pending"
+            value={pendingPin.toString()}
+            helper="Staff yet to configure PIN"
+            icon={KeyRound}
           />
         </div>
 
         {/* Team summary */}
-        <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        <div className="mt-6 grid gap-4 lg:grid-cols-2">
           <SummaryCard
             label="Front of house"
-            value="3"
-            helper="Managers, cashiers & waiters"
+            value={frontOfHouse.toString()}
+            helper="Managers, cashiers and waiters"
             icon={Users}
           />
 
           <SummaryCard
             label="Kitchen team"
-            value="2"
-            helper="Chefs & kitchen staff"
+            value={kitchenTeam.toString()}
+            helper="Kitchen staff assigned to this branch"
             icon={BriefcaseBusiness}
-          />
-
-          <SummaryCard
-            label="Attendance"
-            value="94.2%"
-            helper="Team attendance rate"
-            icon={CheckCircle2}
           />
         </div>
 
@@ -326,11 +346,10 @@ export default function StaffPage() {
                 key={role}
                 onClick={() => setActiveRole(role)}
                 aria-pressed={activeRole === role}
-                className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
-                  activeRole === role
+                className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${activeRole === role
                     ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
                     : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
-                }`}
+                  }`}
               >
                 {role}
               </button>
@@ -340,18 +359,15 @@ export default function StaffPage() {
 
         {/* Status filters */}
         <div className="mt-3 flex flex-wrap gap-2">
-          {(
-            ["All", "Active", "On Leave", "Inactive"] as const
-          ).map((status) => (
+          {(["All", "Active", "Inactive"] as const).map((status) => (
             <button
               key={status}
               onClick={() => setActiveStatus(status)}
               aria-pressed={activeStatus === status}
-              className={`rounded-xl px-3 py-1.5 text-[10px] font-semibold transition-colors ${
-                activeStatus === status
+              className={`rounded-xl px-3 py-1.5 text-[10px] font-semibold transition-colors ${activeStatus === status
                   ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
                   : "bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
-              }`}
+                }`}
             >
               {status}
             </button>
@@ -360,7 +376,7 @@ export default function StaffPage() {
 
         {/* Staff table */}
         <div className="app-card mt-4 overflow-hidden p-0">
-          <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
+          <div className="flex flex-col justify-between gap-3 border-b border-[var(--border)] px-5 py-4 sm:flex-row sm:items-center">
             <div>
               <p className="text-sm font-semibold text-[var(--ink)]">
                 Team directory
@@ -371,83 +387,134 @@ export default function StaffPage() {
               </p>
             </div>
 
-            <button className="app-button app-button-secondary hidden h-9 items-center gap-2 px-3 text-xs sm:flex">
-              Latest joined
-              <ChevronDown size={13} />
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="relative min-w-0 flex-1 sm:w-[230px]">
+                <Search
+                  size={14}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+                />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search staff..."
+                  className="app-control h-9 w-full rounded-xl pl-9 pr-3 text-xs"
+                />
+              </div>
+
+              <span className="app-button app-button-secondary hidden h-9 items-center gap-2 px-3 text-xs sm:flex">
+                Current branch
+                <ChevronDown size={13} />
+              </span>
+            </div>
           </div>
 
-          {/* Desktop */}
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full min-w-[1000px]">
-              <thead>
-                <tr className="border-b border-[var(--border)] bg-[var(--surface-raised)] text-left">
-                  {[
-                    "Staff member",
-                    "Role",
-                    "Shift",
-                    "Performance",
-                    "Status",
-                  ].map((heading) => (
-                    <th
-                      key={heading}
-                      className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)] first:px-5"
-                    >
-                      {heading}
-                    </th>
-                  ))}
-
-                  <th className="px-5 py-3" />
-                </tr>
-              </thead>
-
-              <tbody>
-                {filteredStaff.map((member) => (
-                  <StaffRow
-                    key={member.id}
-                    member={member}
-                    onClick={() => setSelectedStaff(member)}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile */}
-          <div className="divide-y divide-[var(--border)] md:hidden">
-            {filteredStaff.map((member) => (
+          {loadError && (
+            <div className="flex items-start gap-2 border-b border-[var(--border)] px-5 py-4">
+              <AlertCircle
+                size={16}
+                className="mt-0.5 shrink-0 text-[var(--accent)]"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-[var(--ink)]">
+                  Could not load staff
+                </p>
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  {loadError}
+                </p>
+              </div>
               <button
-                key={member.id}
-                onClick={() => setSelectedStaff(member)}
-                className="w-full p-4 text-left transition-colors hover:bg-[var(--surface-hover)]"
+                type="button"
+                onClick={() => void loadStaff()}
+                className="text-xs font-semibold text-[var(--accent)]"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <Avatar initials={member.avatar} />
-
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[var(--ink)]">
-                        {member.name}
-                      </p>
-
-                      <p className="mt-1 text-xs text-[var(--muted)]">
-                        {member.role}
-                      </p>
-                    </div>
-                  </div>
-
-                  <StatusBadge status={member.status} />
-                </div>
-
-                <div className="mt-3 flex items-center justify-between text-[10px] text-[var(--muted)]">
-                  <span>{member.shift}</span>
-                  <span>{member.hours}h</span>
-                </div>
+                Retry
               </button>
-            ))}
-          </div>
+            </div>
+          )}
 
-          {filteredStaff.length === 0 && (
+          {loading ? (
+            <div className="flex min-h-[260px] items-center justify-center gap-3 text-sm text-[var(--muted)]">
+              <RefreshCw size={16} className="animate-spin" />
+              Loading staff...
+            </div>
+          ) : (
+            <>
+              {/* Desktop */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[850px]">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] bg-[var(--surface-raised)] text-left">
+                      {[
+                        "Staff member",
+                        "Role",
+                        "Contact",
+                        "PIN access",
+                        "Status",
+                      ].map((heading) => (
+                        <th
+                          key={heading}
+                          className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)] first:px-5"
+                        >
+                          {heading}
+                        </th>
+                      ))}
+                      <th className="px-5 py-3" />
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filteredStaff.map((member) => (
+                      <StaffRow
+                        key={member.id}
+                        member={member}
+                        onClick={() => setSelectedStaff(member)}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile */}
+              <div className="divide-y divide-[var(--border)] md:hidden">
+                {filteredStaff.map((member) => (
+                  <button
+                    key={member.id}
+                    onClick={() => setSelectedStaff(member)}
+                    className="w-full p-4 text-left transition-colors hover:bg-[var(--surface-hover)]"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Avatar initials={member.avatar} />
+
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[var(--ink)]">
+                            {member.name}
+                          </p>
+
+                          <p className="mt-1 text-xs text-[var(--muted)]">
+                            {member.role}
+                          </p>
+                        </div>
+                      </div>
+
+                      <StatusBadge status={member.status} />
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-between text-[10px] text-[var(--muted)]">
+                      <span>
+                        {member.pinConfigured
+                          ? "PIN configured"
+                          : "PIN setup pending"}
+                      </span>
+                      <span>{member.joined}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {!loading && !loadError && filteredStaff.length === 0 && (
             <div className="app-empty flex min-h-[260px] flex-col items-center justify-center px-5 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--surface-hover)] text-[var(--muted)]">
                 <Search size={19} />
@@ -458,7 +525,7 @@ export default function StaffPage() {
               </p>
 
               <p className="mt-1 max-w-[300px] text-xs text-[var(--muted)]">
-                Try changing your search or filters.
+                Try changing your search or filters, or add a cashier to this branch.
               </p>
             </div>
           )}
@@ -470,15 +537,24 @@ export default function StaffPage() {
         <StaffDrawer
           member={selectedStaff}
           onClose={() => setSelectedStaff(null)}
-          onDelete={() => deleteStaff(selectedStaff.id)}
         />
       )}
 
-      {/* Add staff modal */}
+      {/* Add cashier modal */}
       {showAddModal && (
         <AddStaffModal
+          restaurantId={restaurantId}
+          branchId={branchId ?? ""}
           onClose={() => setShowAddModal(false)}
-          onAdd={addStaff}
+          onRegistered={handleRegistered}
+        />
+      )}
+
+      {/* Activation code */}
+      {activation && (
+        <ActivationModal
+          activation={activation}
+          onClose={() => setActivation(null)}
         />
       )}
     </main>
@@ -587,7 +663,7 @@ function StaffRow({
             </p>
 
             <p className="mt-1 text-[10px] text-[var(--muted)]">
-              {member.id} • {member.branch}
+              {member.id.slice(0, 8)}
             </p>
           </div>
         </div>
@@ -601,18 +677,25 @@ function StaffRow({
 
       <td className="px-4 py-4">
         <p className="text-xs font-medium text-[var(--ink-secondary)]">
-          {member.shift}
+          {member.phone || "No phone added"}
+        </p>
+        <p className="mt-1 text-[10px] text-[var(--muted)]">
+          {member.email || "No email"}
         </p>
       </td>
 
       <td className="px-4 py-4">
-        <p className="text-xs font-semibold text-[var(--ink)]">
-          {member.orders} orders
-        </p>
-
-        <p className="mt-1 text-[10px] text-[var(--muted)]">
-          {member.hours} hours
-        </p>
+        {member.pinConfigured ? (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ok)]">
+            <ShieldCheck size={14} />
+            Configured
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted)]">
+            <KeyRound size={14} />
+            Setup pending
+          </span>
+        )}
       </td>
 
       <td className="px-4 py-4">
@@ -642,7 +725,7 @@ function StaffRow({
 function Avatar({ initials }: { initials: string }) {
   return (
     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-xs font-bold text-[var(--accent)]">
-      {initials}
+      {initials || "ST"}
     </div>
   );
 }
@@ -670,11 +753,6 @@ function StatusBadge({
       text: "text-[var(--muted)]",
       dot: "bg-[var(--muted)]",
     },
-    "On Leave": {
-      bg: "bg-[var(--warn)]/10",
-      text: "text-[var(--warn)]",
-      dot: "bg-[var(--warn)]",
-    },
   };
 
   const style = styles[status];
@@ -690,17 +768,15 @@ function StatusBadge({
 }
 
 /* ---------------------------------- */
-/* Drawer */
+/* Staff drawer */
 /* ---------------------------------- */
 
 function StaffDrawer({
   member,
   onClose,
-  onDelete,
 }: {
   member: StaffMember;
   onClose: () => void;
-  onDelete: () => void;
 }) {
   return (
     <div
@@ -752,23 +828,10 @@ function StaffDrawer({
             </div>
           </div>
 
-          {/* Stats */}
           <div className="mt-5 grid grid-cols-2 gap-3">
             <DetailBox
-              label="Orders"
-              value={member.orders.toString()}
-              icon={BriefcaseBusiness}
-            />
-
-            <DetailBox
-              label="Hours"
-              value={`${member.hours}h`}
-              icon={Clock3}
-            />
-
-            <DetailBox
-              label="Branch"
-              value={member.branch}
+              label="Role"
+              value={member.role}
               icon={BriefcaseBusiness}
             />
 
@@ -777,9 +840,24 @@ function StaffDrawer({
               value={member.joined}
               icon={UserPlus}
             />
+
+            <DetailBox
+              label="Branch"
+              value={member.branch}
+              icon={Users}
+            />
+
+            <DetailBox
+              label="PIN access"
+              value={
+                member.pinConfigured
+                  ? "Configured"
+                  : "Setup pending"
+              }
+              icon={KeyRound}
+            />
           </div>
 
-          {/* Contact */}
           <div className="mt-6">
             <p className="text-sm font-semibold text-[var(--ink)]">
               Contact details
@@ -789,66 +867,33 @@ function StaffDrawer({
               <ContactRow
                 icon={Phone}
                 label="Phone"
-                value={member.phone}
+                value={member.phone || "Not provided"}
               />
 
               <ContactRow
                 icon={Mail}
                 label="Email"
-                value={member.email}
+                value={member.email || "Not provided"}
               />
             </div>
           </div>
 
-          {/* Shift */}
-          <div className="mt-6">
-            <p className="text-sm font-semibold text-[var(--ink)]">
-              Current shift
-            </p>
-
-            <div className="mt-3 flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
-                  <Clock3 size={15} />
-                </div>
-
-                <div>
-                  <p className="text-xs font-semibold text-[var(--ink)]">
-                    {member.shift}
-                  </p>
-
-                  <p className="mt-1 text-[10px] text-[var(--muted)]">
-                    Main Branch
-                  </p>
-                </div>
+          {!member.pinConfigured && (
+            <div className="mt-6 flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+              <KeyRound
+                size={17}
+                className="mt-0.5 shrink-0 text-[var(--accent)]"
+              />
+              <div>
+                <p className="text-xs font-semibold text-[var(--ink)]">
+                  PIN setup pending
+                </p>
+                <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
+                  This staff member has not configured their cashier PIN yet.
+                </p>
               </div>
-
-              <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[9px] font-semibold text-[var(--ok)]">
-                Scheduled
-              </span>
             </div>
-          </div>
-
-          {/* Actions */}
-          <div className="mt-7 grid grid-cols-2 gap-2">
-            <button className="app-button app-button-primary h-11 gap-2 text-xs">
-              <Pencil size={14} />
-              Edit staff
-            </button>
-
-            <button className="app-button app-button-secondary h-11 gap-2 text-xs">
-              <ShieldCheck size={14} />
-              Permissions
-            </button>
-          </div>
-
-          <button
-            onClick={onDelete}
-            className="app-button app-button-danger mt-3 h-10 w-full gap-2 text-xs"
-          >
-            <Trash2 size={14} />
-            Remove staff member
-          </button>
+          )}
         </div>
       </div>
     </div>
@@ -872,10 +917,7 @@ function DetailBox({
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3">
       <div className="flex items-center gap-2 text-[var(--muted)]">
         <Icon size={13} />
-
-        <span className="text-[10px] font-medium">
-          {label}
-        </span>
+        <span className="text-[10px] font-medium">{label}</span>
       </div>
 
       <p className="mt-2 truncate text-sm font-semibold text-[var(--ink)]">
@@ -918,53 +960,51 @@ function ContactRow({
 }
 
 /* ---------------------------------- */
-/* Add staff modal */
+/* Add cashier modal */
 /* ---------------------------------- */
 
 function AddStaffModal({
+  restaurantId,
+  branchId,
   onClose,
-  onAdd,
+  onRegistered,
 }: {
+  restaurantId: string;
+  branchId: string;
   onClose: () => void;
-  onAdd: (member: StaffMember) => void;
+  onRegistered: (result: CashierRegistrationResponse) => void;
 }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<StaffRole>("Waiter");
-  const [shift, setShift] = useState(
-    "10:00 AM – 07:00 PM",
-  );
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!name.trim() || !phone.trim()) {
-      return;
+    if (!name.trim() || !restaurantId || !branchId) return;
+
+    try {
+      setSubmitting(true);
+      setError("");
+
+      const result = await registerCashier({
+        restaurantId,
+        branchId,
+        fullName: name.trim(),
+        ...(phone.trim() ? { phone: phone.trim() } : {}),
+      });
+
+      onRegistered(result);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to register cashier.",
+      );
+    } finally {
+      setSubmitting(false);
     }
-
-    const newMember: StaffMember = {
-      id: `STF-${String(Date.now()).slice(-3)}`,
-      name: name.trim(),
-      role,
-      phone: phone.trim(),
-      email: email.trim() || "No email added",
-      branch: "Main Branch",
-      shift,
-      joined: "Today",
-      status: "Active",
-      orders: 0,
-      hours: 0,
-      avatar: name
-        .trim()
-        .split(" ")
-        .map((word) => word[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase(),
-    };
-
-    onAdd(newMember);
   }
 
   return (
@@ -983,13 +1023,13 @@ function AddStaffModal({
             </p>
 
             <h2 className="mt-1 text-[24px] font-semibold tracking-[-0.04em] text-[var(--ink)]">
-              Add staff member
+              Add cashier
             </h2>
           </div>
 
           <button
             onClick={onClose}
-            aria-label="Close add staff modal"
+            aria-label="Close add cashier modal"
             className="app-icon-button h-9 w-9"
           >
             <X size={17} />
@@ -997,6 +1037,20 @@ function AddStaffModal({
         </div>
 
         <form onSubmit={submit} className="p-6">
+          <div className="mb-5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+            <div className="flex items-start gap-2">
+              <ShieldCheck
+                size={16}
+                className="mt-0.5 shrink-0 text-[var(--accent)]"
+              />
+              <p className="text-xs leading-5 text-[var(--muted)]">
+                A private staff login will be created. The cashier will use
+                the activation code to set up their PIN. The code is shown
+                only once.
+              </p>
+            </div>
+          </div>
+
           <div className="space-y-4">
             <Field
               label="Full name"
@@ -1006,57 +1060,34 @@ function AddStaffModal({
               required
             />
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label="Phone number"
-                placeholder="+91 98765 43210"
-                value={phone}
-                onChange={setPhone}
-                required
-              />
-
-              <Field
-                label="Email address"
-                placeholder="staff@email.com"
-                value={email}
-                onChange={setEmail}
-              />
-            </div>
-
-            <label className="app-field block">
-              <span className="app-label mb-1.5 block text-xs font-semibold">
-                Role
-              </span>
-
-              <select
-                value={role}
-                onChange={(event) =>
-                  setRole(event.target.value as StaffRole)
-                }
-                className="app-control h-11 w-full rounded-xl px-3.5 text-sm"
-              >
-                {roles
-                  .filter((item) => item !== "All Roles")
-                  .map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-              </select>
-            </label>
-
             <Field
-              label="Shift"
-              placeholder="10:00 AM – 07:00 PM"
-              value={shift}
-              onChange={setShift}
+              label="Phone number (optional)"
+              placeholder="+91 98765 43210"
+              value={phone}
+              onChange={setPhone}
             />
+
+            <div className="rounded-xl border border-[var(--border)] p-3">
+              <p className="text-xs font-semibold text-[var(--ink)]">
+                Role
+              </p>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                Cashier
+              </p>
+            </div>
           </div>
+
+          {error && (
+            <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-xs text-[var(--accent)]">
+              {error}
+            </div>
+          )}
 
           <div className="mt-6 flex gap-2">
             <button
               type="button"
               onClick={onClose}
+              disabled={submitting}
               className="app-button app-button-secondary h-11 flex-1 text-xs"
             >
               Cancel
@@ -1064,10 +1095,20 @@ function AddStaffModal({
 
             <button
               type="submit"
+              disabled={submitting || !name.trim()}
               className="app-button app-button-primary h-11 flex-1 gap-2 text-xs"
             >
-              <UserPlus size={14} />
-              Add staff
+              {submitting ? (
+                <>
+                  <RefreshCw size={14} className="animate-spin" />
+                  Registering...
+                </>
+              ) : (
+                <>
+                  <UserPlus size={14} />
+                  Register cashier
+                </>
+              )}
             </button>
           </div>
         </form>
@@ -1075,6 +1116,163 @@ function AddStaffModal({
     </div>
   );
 }
+
+/* ---------------------------------- */
+/* Activation code modal */
+/* ---------------------------------- */
+
+
+function ActivationModal({
+  activation,
+  onClose,
+}: {
+  activation: CashierRegistrationResponse["activation"];
+  onClose: () => void;
+}) {
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const activationUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/cashier/activate?code=${encodeURIComponent(activation.code)}`
+      : "";
+
+  const expiry = new Date(activation.expiresAt);
+
+  const expiryText = Number.isNaN(expiry.getTime())
+    ? "Check expiry with your administrator"
+    : expiry.toLocaleString("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+
+  async function copyText(value: string, type: "code" | "link") {
+    try {
+      await navigator.clipboard.writeText(value);
+
+      if (type === "code") {
+        setCopiedCode(true);
+        setCopiedLink(false);
+      } else {
+        setCopiedLink(true);
+        setCopiedCode(false);
+      }
+    } catch {
+      if (type === "code") setCopiedCode(false);
+      else setCopiedLink(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 px-4 backdrop-blur-[3px]"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[460px] rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+            <CheckCircle2 size={21} />
+          </div>
+
+          <button
+            onClick={onClose}
+            aria-label="Close activation code"
+            className="app-icon-button h-9 w-9"
+          >
+            <X size={17} />
+          </button>
+        </div>
+
+        <h2 className="mt-5 text-xl font-semibold tracking-[-0.03em] text-[var(--ink)]">
+          Cashier registered
+        </h2>
+
+        <p className="mt-2 text-xs leading-5 text-[var(--muted)]">
+          Share the activation link securely with the cashier. They can use
+          it to create their six-digit PIN.
+        </p>
+
+        {/* Activation link */}
+        <div className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+              Cashier activation link
+            </p>
+
+            <button
+              type="button"
+              onClick={() => void copyText(activationUrl, "link")}
+              className="app-button app-button-secondary h-8 gap-2 px-2.5 text-[10px]"
+            >
+              <Copy size={12} />
+              {copiedLink ? "Copied" : "Copy link"}
+            </button>
+          </div>
+
+          <p className="mt-3 break-all text-xs leading-5 text-[var(--ink)]">
+            {activationUrl}
+          </p>
+        </div>
+
+        {/* Activation code */}
+        <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+            One-time activation code
+          </p>
+
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="break-all font-mono text-sm font-bold tracking-wider text-[var(--ink)]">
+              {activation.code}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => void copyText(activation.code, "code")}
+              className="app-icon-button h-9 w-9 shrink-0"
+              aria-label="Copy activation code"
+            >
+              <Copy size={15} />
+            </button>
+          </div>
+
+          <p className="mt-2 text-xs text-[var(--muted)]">
+            {copiedCode ? "Activation code copied." : "Keep this code private."}
+          </p>
+        </div>
+
+        {/* Expiration */}
+        <div className="mt-4 flex items-start gap-2">
+          <Clock3
+            size={15}
+            className="mt-0.5 shrink-0 text-[var(--muted)]"
+          />
+
+          <div>
+            <p className="text-xs font-semibold text-[var(--ink)]">
+              Expires {expiryText}
+            </p>
+
+            <p className="mt-1 text-[10px] text-[var(--muted)]">
+              Valid for {activation.expiresInMinutes} minutes.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="app-button app-button-primary mt-6 h-11 w-full text-xs"
+        >
+          I have saved the activation link
+        </button>
+      </div>
+    </div>
+  );
+}
+
 
 /* ---------------------------------- */
 /* Field */

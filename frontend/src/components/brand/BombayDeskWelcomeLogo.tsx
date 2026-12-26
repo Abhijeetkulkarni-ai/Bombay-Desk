@@ -6,6 +6,13 @@ import { motion, useReducedMotion, type MotionProps } from "motion/react";
 const EASE_OUT_CINEMA = [0.22, 1, 0.36, 1] as const;
 const DEVANAGARI_REGEX = /[\u0900-\u097F]/;
 
+const LEFT_SHARD = "M1 8H29L12 25V37H1V8Z";
+const RIGHT_SHARD = "M33 15L49 32V49H20L37 32L20 26L33 15Z";
+
+/** Theme accent mixed with another colour */
+const mix = (amount: number, other = "transparent") =>
+  `color-mix(in srgb, var(--accent) ${amount}%, ${other})`;
+
 export type BombayDeskWelcomeLogoProps = {
   /** Reveal the geometric mark (e.g., t >= REVEAL_TIMES.logo) */
   showMark?: boolean;
@@ -21,7 +28,7 @@ export type BombayDeskWelcomeLogoProps = {
   nameText?: string;
   /** Override subtitle text (e.g., localized Hindi/Marathi subtitle) */
   subtitleText?: string;
-  /** Toggle ambient terracotta glow behind the mark */
+  /** Toggle ambient accent glow behind the mark */
   cinematicGlow?: boolean;
   /** Toggle one-time diagonal light sheen after shards assemble */
   sheen?: boolean;
@@ -58,15 +65,55 @@ function BombayDeskWelcomeMark({
   const shadowBlur = Math.max(3, Math.round(5 * scale));
   const glowBlur = Math.max(4, Math.round(9 * scale));
 
-  const shardTransition = shouldReduceMotion
-    ? { duration: 0.15 }
-    : { duration: 0.72, ease: EASE_OUT_CINEMA };
-
-  const highlightTransition = shouldReduceMotion
-    ? { duration: 0.15 }
-    : { duration: 0.55, delay: 0.28, ease: EASE_OUT_CINEMA };
-
   const markState = showMark ? "visible" : "hidden";
+
+  const shardVariants = (x: number, y: number) =>
+    shouldReduceMotion
+      ? { hidden: { opacity: 0 }, visible: { opacity: 1 } }
+      : {
+          hidden: { opacity: 0, x, y, scale: 0.88 },
+          visible: { opacity: 1, x: 0, y: 0, scale: 1 },
+        };
+
+  const shardTransition = (delay: number) =>
+    shouldReduceMotion
+      ? { duration: 0.15 }
+      : { duration: 0.72, delay, ease: EASE_OUT_CINEMA };
+
+  const highlight = (d: string, delay: number) => {
+    const hidden = shouldReduceMotion
+      ? { opacity: 0 }
+      : { pathLength: 0, opacity: 0 };
+    const visible = shouldReduceMotion
+      ? { opacity: 1 }
+      : { pathLength: 1, opacity: 1 };
+
+    return (
+      <motion.path
+        d={d}
+        fill="none"
+        stroke={`url(#${highlightId})`}
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={hidden}
+        animate={showMark ? visible : hidden}
+        transition={
+          shouldReduceMotion
+            ? { duration: 0.15 }
+            : { duration: 0.55, delay, ease: EASE_OUT_CINEMA }
+        }
+      />
+    );
+  };
+
+  const shardProps = {
+    fill: `url(#${gradientId})`,
+    stroke: "var(--accent)",
+    strokeOpacity: 0.55,
+    strokeWidth: 0.7,
+    strokeLinejoin: "round" as const,
+  };
 
   return (
     <svg
@@ -76,17 +123,17 @@ function BombayDeskWelcomeMark({
       xmlns="http://www.w3.org/2000/svg"
       role="img"
       aria-label="Bombay Desk mark"
+      aria-hidden={!showMark}
       className="block shrink-0 overflow-visible"
       style={{
-        filter: `drop-shadow(0 ${shadowY}px ${shadowBlur}px rgba(0,0,0,0.34)) drop-shadow(0 0 ${glowBlur}px rgba(217,83,56,0.22))`,
+        filter: `drop-shadow(0 ${shadowY}px ${shadowBlur}px rgba(0,0,0,0.34)) drop-shadow(0 0 ${glowBlur}px ${mix(22)})`,
       }}
     >
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#FFAA8D" />
-          <stop offset="38%" stopColor="#E76B4D" />
-          <stop offset="72%" stopColor="#C84B31" />
-          <stop offset="100%" stopColor="#963923" />
+          <stop offset="0%" style={{ stopColor: mix(55, "white") }} />
+          <stop offset="50%" style={{ stopColor: "var(--accent)" }} />
+          <stop offset="100%" style={{ stopColor: mix(65, "black") }} />
         </linearGradient>
 
         <linearGradient id={highlightId} x1="0" y1="0" x2="0.8" y2="1">
@@ -101,8 +148,8 @@ function BombayDeskWelcomeMark({
         </linearGradient>
 
         <clipPath id={clipId}>
-          <path d="M1 8H29L12 25V37H1V8Z" />
-          <path d="M33 15L49 32V49H20L37 32L20 26L33 15Z" />
+          <path d={LEFT_SHARD} />
+          <path d={RIGHT_SHARD} />
         </clipPath>
       </defs>
 
@@ -111,24 +158,10 @@ function BombayDeskWelcomeMark({
         style={{ transformBox: "fill-box", transformOrigin: "center" }}
         initial="hidden"
         animate={markState}
-        variants={
-          shouldReduceMotion
-            ? { hidden: { opacity: 0 }, visible: { opacity: 1 } }
-            : {
-              hidden: { opacity: 0, x: -7, y: -5, scale: 0.88 },
-              visible: { opacity: 1, x: 0, y: 0, scale: 1 },
-            }
-        }
-        transition={shardTransition}
+        variants={shardVariants(-7, -5)}
+        transition={shardTransition(0)}
       >
-        <path
-          d="M1 8H29L12 25V37H1V8Z"
-          fill={`url(#${gradientId})`}
-          stroke="#FFB49A"
-          strokeOpacity="0.55"
-          strokeWidth="0.7"
-          strokeLinejoin="round"
-        />
+        <path d={LEFT_SHARD} {...shardProps} />
       </motion.g>
 
       {/* Right brand shard */}
@@ -136,74 +169,18 @@ function BombayDeskWelcomeMark({
         style={{ transformBox: "fill-box", transformOrigin: "center" }}
         initial="hidden"
         animate={markState}
-        variants={
-          shouldReduceMotion
-            ? { hidden: { opacity: 0 }, visible: { opacity: 1 } }
-            : {
-              hidden: { opacity: 0, x: 7, y: 5, scale: 0.88 },
-              visible: { opacity: 1, x: 0, y: 0, scale: 1 },
-            }
-        }
-        transition={{
-          ...shardTransition,
-          delay: shouldReduceMotion ? 0 : 0.1,
-        }}
+        variants={shardVariants(7, 5)}
+        transition={shardTransition(0.1)}
         onAnimationComplete={(def) => {
           if (def === "visible") onMarkComplete?.();
         }}
       >
-        <path
-          d="M33 15L49 32V49H20L37 32L20 26L33 15Z"
-          fill={`url(#${gradientId})`}
-          stroke="#FFB49A"
-          strokeOpacity="0.55"
-          strokeWidth="0.7"
-          strokeLinejoin="round"
-        />
+        <path d={RIGHT_SHARD} {...shardProps} />
       </motion.g>
 
       {/* Specular rim highlights drawing in after shards arrive */}
-      <motion.path
-        d="M1 8H29L12 25"
-        fill="none"
-        stroke={`url(#${highlightId})`}
-        strokeWidth="1.25"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        initial={shouldReduceMotion ? { opacity: 0 } : { pathLength: 0, opacity: 0 }}
-        animate={
-          showMark
-            ? shouldReduceMotion
-              ? { opacity: 1 }
-              : { pathLength: 1, opacity: 1 }
-            : shouldReduceMotion
-              ? { opacity: 0 }
-              : { pathLength: 0, opacity: 0 }
-        }
-        transition={highlightTransition}
-      />
-
-      <motion.path
-        d="M33 15L49 32"
-        fill="none"
-        stroke={`url(#${highlightId})`}
-        strokeWidth="1.25"
-        strokeLinecap="round"
-        initial={shouldReduceMotion ? { opacity: 0 } : { pathLength: 0, opacity: 0 }}
-        animate={
-          showMark
-            ? shouldReduceMotion
-              ? { opacity: 1 }
-              : { pathLength: 1, opacity: 1 }
-            : shouldReduceMotion
-              ? { opacity: 0 }
-              : { pathLength: 0, opacity: 0 }
-        }
-        transition={{
-          ...highlightTransition,
-          delay: shouldReduceMotion ? 0 : 0.36,
-        }}
-      />
+      {highlight("M1 8H29L12 25", 0.28)}
+      {highlight("M33 15L49 32", 0.36)}
 
       {/* One-time diagonal light sweep across the assembled mark */}
       {sheen && !shouldReduceMotion && (
@@ -252,6 +229,7 @@ export function BombayDeskWelcomeLogo({
 
   const safeSize = Math.max(24, Math.min(size, 240));
   const isStacked = layout === "stacked";
+  const canHover = interactive && !shouldReduceMotion;
 
   const gapPx = Math.round(safeSize * (isStacked ? 0.24 : 0.28));
   const nameSize = Math.round(safeSize * (isStacked ? 0.54 : 0.56));
@@ -263,27 +241,40 @@ export function BombayDeskWelcomeLogo({
   const isDevanagariName = DEVANAGARI_REGEX.test(nameText);
   const isDevanagariSubtitle = DEVANAGARI_REGEX.test(subtitleText);
 
-  const baseTrackingSubtitle = Math.max(1.2, subtitleSize * 0.24);
-  const introTrackingSubtitle = Math.max(2.2, subtitleSize * 0.36);
+  // Devanagari must not be letter-spaced
+  const tracking = (factor: number, min: number) =>
+    isDevanagariSubtitle
+      ? "0em"
+      : `${Math.max(min, subtitleSize * factor)}px`;
+
+  const nameHidden = shouldReduceMotion
+    ? { opacity: 0 }
+    : { opacity: 0, y: 16, scale: 0.97 };
+  const nameVisible = shouldReduceMotion
+    ? { opacity: 1 }
+    : { opacity: 1, y: 0, scale: 1 };
+
+  const subtitleHidden = shouldReduceMotion
+    ? { opacity: 0 }
+    : { opacity: 0, y: 10, letterSpacing: tracking(0.36, 2.2) };
+  const subtitleVisible = shouldReduceMotion
+    ? { opacity: 1 }
+    : { opacity: 1, y: 0, letterSpacing: tracking(0.24, 1.2) };
 
   return (
     <motion.div
-      whileHover={interactive && !shouldReduceMotion ? { y: -2 } : undefined}
+      whileHover={canHover ? { y: -2 } : undefined}
       transition={{ duration: 0.35, ease: EASE_OUT_CINEMA }}
-      className={`inline-flex max-w-full items-center overflow-visible text-[var(--ink)] ${isStacked ? "flex-col text-center" : "flex-row text-left"
-        } ${className}`}
+      className={`inline-flex max-w-full items-center overflow-visible text-[var(--ink)] ${
+        isStacked ? "flex-col text-center" : "flex-row text-left"
+      } ${className}`}
       style={{ gap: `${gapPx}px` }}
       {...props}
     >
       {/* Mark + ambient radial glow */}
       <motion.div
         className="relative shrink-0 overflow-visible"
-        aria-hidden={!showMark}
-        whileHover={
-          interactive && !shouldReduceMotion
-            ? { scale: 1.05, rotate: 1.5 }
-            : undefined
-        }
+        whileHover={canHover ? { scale: 1.05, rotate: 1.5 } : undefined}
         transition={{ type: "spring", stiffness: 220, damping: 18 }}
       >
         {cinematicGlow && (
@@ -292,18 +283,14 @@ export function BombayDeskWelcomeLogo({
             className="pointer-events-none absolute rounded-full"
             style={{
               inset: "-42%",
-              pointerEvents: "none",
-              background:
-                "radial-gradient(circle, rgba(231,107,77,0.34) 0%, rgba(200,75,49,0.12) 45%, rgba(0,0,0,0) 72%)",
+              background: `radial-gradient(circle, ${mix(30)} 0%, ${mix(10)} 45%, transparent 72%)`,
             }}
             initial={{ opacity: 0, scale: 0.7 }}
             animate={
-              showMark
-                ? { opacity: 1, scale: 1 }
-                : { opacity: 0, scale: 0.7 }
+              showMark ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.7 }
             }
             transition={{
-              duration: shouldReduceMotion ? 0.2 : 1.0,
+              duration: shouldReduceMotion ? 0.2 : 1,
               ease: EASE_OUT_CINEMA,
             }}
           />
@@ -320,32 +307,23 @@ export function BombayDeskWelcomeLogo({
         </div>
       </motion.div>
 
-      {/* Wordmark + subtitle (space always reserved; zero overflow clipping) */}
+      {/* Wordmark + subtitle (space always reserved) */}
       <div
-        className={`flex flex-col overflow-visible ${isStacked ? "items-center" : "items-start justify-center"
-          }`}
+        className={`flex min-w-0 flex-col overflow-visible ${
+          isStacked ? "items-center" : "items-start justify-center"
+        }`}
       >
         <motion.span
           aria-hidden={!showName}
-          initial={
-            shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.97 }
-          }
-          animate={
-            showName
-              ? shouldReduceMotion
-                ? { opacity: 1 }
-                : { opacity: 1, y: 0, scale: 1 }
-              : shouldReduceMotion
-                ? { opacity: 0 }
-                : { opacity: 0, y: 16, scale: 0.97 }
-          }
+          initial={nameHidden}
+          animate={showName ? nameVisible : nameHidden}
           transition={{
             duration: shouldReduceMotion ? 0.18 : 0.72,
             ease: EASE_OUT_CINEMA,
           }}
           className="inline-block whitespace-nowrap overflow-visible font-bold leading-[1.18]"
           style={{
-            fontSize: `${nameSize}px`,
+            fontSize: `min(${nameSize}px, 11vw)`,
             letterSpacing: isDevanagariName ? "0em" : "-0.02em",
             paddingInline: "0.08em",
             paddingBottom: "0.06em",
@@ -357,38 +335,8 @@ export function BombayDeskWelcomeLogo({
 
         <motion.span
           aria-hidden={!showSubtitle}
-          initial={
-            shouldReduceMotion
-              ? { opacity: 0 }
-              : {
-                opacity: 0,
-                y: 10,
-                letterSpacing: isDevanagariSubtitle
-                  ? "0em"
-                  : `${introTrackingSubtitle}px`,
-              }
-          }
-          animate={
-            showSubtitle
-              ? shouldReduceMotion
-                ? { opacity: 1 }
-                : {
-                  opacity: 1,
-                  y: 0,
-                  letterSpacing: isDevanagariSubtitle
-                    ? "0em"
-                    : `${baseTrackingSubtitle}px`,
-                }
-              : shouldReduceMotion
-                ? { opacity: 0 }
-                : {
-                  opacity: 0,
-                  y: 10,
-                  letterSpacing: isDevanagariSubtitle
-                    ? "0em"
-                    : `${introTrackingSubtitle}px`,
-                }
-          }
+          initial={subtitleHidden}
+          animate={showSubtitle ? subtitleVisible : subtitleHidden}
           transition={{
             duration: shouldReduceMotion ? 0.18 : 0.8,
             ease: EASE_OUT_CINEMA,
@@ -396,7 +344,7 @@ export function BombayDeskWelcomeLogo({
           className="inline-block whitespace-nowrap overflow-visible text-[var(--muted)]"
           style={{
             marginTop: `${Math.round(Math.max(6, safeSize * 0.08))}px`,
-            fontSize: `${subtitleSize}px`,
+            fontSize: `min(${subtitleSize}px, 3.4vw)`,
             fontWeight: isDevanagariSubtitle ? 600 : 500,
             lineHeight: isDevanagariSubtitle ? 1.45 : 1.15,
             paddingInline: "0.14em",
