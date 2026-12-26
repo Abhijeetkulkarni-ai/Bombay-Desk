@@ -30,6 +30,7 @@ export interface DeviceRevocationResponse extends ApiResponse {
 export interface CashierRegistrationResponse extends ApiResponse {
   cashier: {
     userId: string;
+    cashierId: string;
     fullName: string;
     role: "cashier";
     restaurantId: string;

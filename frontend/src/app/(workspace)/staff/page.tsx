@@ -122,7 +122,7 @@ export default function StaffPage() {
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [activation, setActivation] =
-    useState<CashierRegistrationResponse["activation"] | null>(null);
+    useState<(CashierRegistrationResponse["activation"] & { cashierId: string }) | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -215,7 +215,10 @@ export default function StaffPage() {
     result: CashierRegistrationResponse,
   ) {
     setShowAddModal(false);
-    setActivation(result.activation);
+    setActivation({
+      ...result.activation,
+      cashierId: result.cashier.cashierId,
+    });
     setRefreshKey((current) => current + 1);
   }
 
@@ -1126,11 +1129,12 @@ function ActivationModal({
   activation,
   onClose,
 }: {
-  activation: CashierRegistrationResponse["activation"];
+  activation: CashierRegistrationResponse["activation"] & { cashierId: string };
   onClose: () => void;
 }) {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
 
   const activationUrl =
     typeof window !== "undefined"
@@ -1146,20 +1150,16 @@ function ActivationModal({
       timeStyle: "short",
     });
 
-  async function copyText(value: string, type: "code" | "link") {
+  async function copyText(value: string, type: "code" | "link" | "id") {
     try {
       await navigator.clipboard.writeText(value);
-
-      if (type === "code") {
-        setCopiedCode(true);
-        setCopiedLink(false);
-      } else {
-        setCopiedLink(true);
-        setCopiedCode(false);
-      }
+      setCopiedCode(type === "code");
+      setCopiedLink(type === "link");
+      setCopiedId(type === "id");
     } catch {
-      if (type === "code") setCopiedCode(false);
-      else setCopiedLink(false);
+      setCopiedCode(false);
+      setCopiedLink(false);
+      setCopiedId(false);
     }
   }
 
@@ -1195,8 +1195,31 @@ function ActivationModal({
           it to create their six-digit PIN.
         </p>
 
-        {/* Activation link */}
+        {/* Cashier login ID */}
         <div className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+              Cashier ID · Login username
+            </p>
+            <button
+              type="button"
+              onClick={() => void copyText(activation.cashierId, "id")}
+              className="app-button app-button-secondary h-8 gap-2 px-2.5 text-[10px]"
+            >
+              <Copy size={12} />
+              {copiedId ? "Copied" : "Copy ID"}
+            </button>
+          </div>
+          <p className="mt-3 break-all font-mono text-sm font-semibold text-[var(--ink)]">
+            {activation.cashierId}
+          </p>
+          <p className="mt-2 text-xs text-[var(--muted)]">
+            Share this ID with the cashier. They will use it with their six-digit PIN to sign in.
+          </p>
+        </div>
+
+        {/* Activation link */}
+        <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
               Cashier activation link

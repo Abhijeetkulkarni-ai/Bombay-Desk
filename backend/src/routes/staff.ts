@@ -457,7 +457,8 @@ export async function staffRoutes(app: FastifyInstance) {
         /* ------------------------------------------------------------
          * 9. RETURN ONE-TIME ACTIVATION CODE
          *
-         * Never return the generated Auth password or private email.
+         * Return the generated Cashier ID for the owner to share.
+         * Never return the generated Auth password.
          * ---------------------------------------------------------- */
 
         createdAuthUserId = null;
@@ -468,6 +469,7 @@ export async function staffRoutes(app: FastifyInstance) {
             "Cashier registered successfully. Save the activation code; it will not be shown again.",
           cashier: {
             userId: authData.user.id,
+            cashierId: email,
             fullName,
             role: "cashier",
             restaurantId,
