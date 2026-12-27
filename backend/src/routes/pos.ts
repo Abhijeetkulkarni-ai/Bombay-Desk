@@ -384,7 +384,67 @@ async function verifyUserBranchAccess(
 
   return branch;
 }
+async function getAssignedActiveBranches(userId: string, restaurantId: string) {
+  const supabase = getSupabase();
 
+  const { data: memberships, error: membershipError } = await supabase
+    .from("branch_members")
+    .select("branch_id")
+    .eq("user_id", userId)
+    .eq("restaurant_id", restaurantId)
+    .eq("is_active", true);
+
+  if (membershipError) {
+    throw new Error(
+      `Branch membership lookup failed: ${membershipError.message}`,
+    );
+  }
+
+  const branchIds = [
+    ...new Set((memberships ?? []).map((item) => item.branch_id)),
+  ];
+
+  if (branchIds.length === 0) {
+    throw new PosAuthorizationError(
+      403,
+      "You are not assigned to an active branch.",
+    );
+  }
+
+  const { data: branches, error: branchError } = await supabase
+    .from("branches")
+    .select(
+      `
+      id,
+      restaurant_id,
+      name,
+      code,
+      is_active,
+      address,
+      city,
+      state,
+      pincode,
+      phone
+    `,
+    )
+    .eq("restaurant_id", restaurantId)
+    .eq("is_active", true)
+    .in("id", branchIds)
+    .order("created_at", { ascending: true });
+
+  if (branchError) {
+    throw new Error(`Assigned branch lookup failed: ${branchError.message}`);
+  }
+
+  if (!branches?.length) {
+    throw new PosAuthorizationError(
+      403,
+      "You have no active branch assignments.",
+    );
+  }
+
+  return branches;
+}
 /* ============================================================================
  * HELPERS
  * ========================================================================== */
@@ -836,7 +896,17 @@ export async function posRoutes(app: FastifyInstance) {
       try {
         const { user } = await getAuthenticatedUserFromToken(token);
 
-        const { restaurant } = await getUserRestaurant(user.id);
+        const { restaurant, role } = await getUserRestaurant(user.id);
+
+        requirePosRole(role, [
+          "owner",
+          "manager",
+          "cashier",
+          "waiter",
+          "kitchen",
+        ]);
+
+        await verifyUserBranchAccess(user.id, restaurant.id, branchId);
 
         const supabase = getSupabase();
 
@@ -910,7 +980,9 @@ export async function posRoutes(app: FastifyInstance) {
     try {
       const { user } = await getAuthenticatedUser(request);
 
-      const { restaurant } = await getUserRestaurant(user.id);
+      const { restaurant, role } = await getUserRestaurant(user.id);
+
+      requirePosRole(role, ["owner", "manager", "cashier", "waiter"]);
 
       const supabase = getSupabase();
 
@@ -918,44 +990,14 @@ export async function posRoutes(app: FastifyInstance) {
         branch_id?: string;
       };
 
-      let branchId = query.branch_id ?? null;
+      const assignedBranches = await getAssignedActiveBranches(
+        user.id,
+        restaurant.id,
+      );
 
-      // Get the first active branch if no branch ID is provided.
-      if (!branchId) {
-        const { data: branch, error } = await supabase
-          .from("branches")
-          .select(
-            `
-          id,
-          restaurant_id,
-          name,
-          code,
-          is_active,
-          address,
-          city,
-          state,
-          pincode,
-          phone
-        `,
-          )
-          .eq("restaurant_id", restaurant.id)
-          .eq("is_active", true)
-          .order("created_at", {
-            ascending: true,
-          })
-          .limit(1)
-          .maybeSingle();
+      const branchId = query.branch_id?.trim() || assignedBranches[0].id;
 
-        if (error) {
-          return errorResponse(reply, 500, error.message, error);
-        }
-
-        branchId = branch?.id ?? null;
-      }
-
-      if (!branchId) {
-        return errorResponse(reply, 404, "No active branch is available.");
-      }
+      await verifyUserBranchAccess(user.id, restaurant.id, branchId);
 
       // Fetch branch, tables, categories and menu items.
       const [branchResult, tablesResult, categoriesResult, menuResult] =
@@ -1124,7 +1166,9 @@ export async function posRoutes(app: FastifyInstance) {
     try {
       const { user } = await getAuthenticatedUser(request);
 
-      const { restaurant } = await getUserRestaurant(user.id);
+      const { restaurant, role } = await getUserRestaurant(user.id);
+
+      requirePosRole(role, ["owner", "manager", "cashier", "waiter"]);
 
       const supabase = getSupabase();
 
@@ -1137,6 +1181,8 @@ export async function posRoutes(app: FastifyInstance) {
       if (!query.branch_id) {
         return errorResponse(reply, 400, "Branch is required.");
       }
+
+      await verifyUserBranchAccess(user.id, restaurant.id, query.branch_id);
 
       await getTable(supabase, tableId, query.branch_id, restaurant.id);
 
@@ -1199,7 +1245,9 @@ export async function posRoutes(app: FastifyInstance) {
     try {
       const { user } = await getAuthenticatedUser(request);
 
-      const { restaurant } = await getUserRestaurant(user.id);
+      const { restaurant, role } = await getUserRestaurant(user.id);
+
+      requirePosRole(role, ["owner", "manager", "cashier", "waiter"]);
 
       const supabase = getSupabase();
 
@@ -1444,9 +1492,9 @@ export async function posRoutes(app: FastifyInstance) {
           );
         }
 
-        const unitPrice = Number(item.unit_price ?? menuItem.price);
+        const unitPrice = Number(menuItem.price);
 
-        const taxRate = Number(item.tax_rate ?? menuItem.tax_rate ?? 0);
+        const taxRate = Number(menuItem.tax_rate ?? 0);
 
         if (!Number.isFinite(unitPrice) || unitPrice < 0) {
           return errorResponse(
@@ -2227,6 +2275,8 @@ export async function posRoutes(app: FastifyInstance) {
         return errorResponse(reply, 400, "Branch is required.");
       }
 
+      await verifyUserBranchAccess(user.id, restaurant.id, query.branch_id);
+
       const { data: session, error: sessionError } = await supabase
         .from("table_sessions")
         .select(SESSION_SELECT)
@@ -2361,6 +2411,8 @@ export async function posRoutes(app: FastifyInstance) {
       if (!query.branch_id) {
         return errorResponse(reply, 400, "Branch is required.");
       }
+
+      await verifyUserBranchAccess(user.id, restaurant.id, query.branch_id);
 
       await getTable(supabase, tableId, query.branch_id, restaurant.id);
 

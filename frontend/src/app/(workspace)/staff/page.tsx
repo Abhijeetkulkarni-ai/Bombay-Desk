@@ -1379,7 +1379,7 @@ function ActivationModal({
 
   const activationUrl =
     typeof window !== "undefined"
-      ? `${window.location.origin}/cashier/activate?code=${encodeURIComponent(activation.code)}`
+      ? `${window.location.origin}/staff/activate?code=${encodeURIComponent(activation.code)}`
       : "";
 
   const expiry = new Date(activation.expiresAt);
