@@ -243,6 +243,41 @@ export function listStaffMembers(input: {
   );
 }
 
+export interface CashierLoginResponse {
+  success: boolean;
+  tokenHash: string;
+  cashier: {
+    userId: string;
+    restaurantId: string;
+    branchId: string;
+  };
+}
+
+export async function loginCashier(input: {
+  cashierId: string;
+  pin: string;
+}): Promise<CashierLoginResponse> {
+  const response = await fetch(`${API_URL}/staff/cashiers/login`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(input),
+    cache: "no-store",
+  });
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok || !payload?.success) {
+    throw new Error(
+      payload?.message ?? "Invalid Cashier ID or PIN.",
+    );
+  }
+
+  return payload as CashierLoginResponse;
+}
+
 /**
  * Register a cashier.
  * Returns a one-time activation code for PIN setup.

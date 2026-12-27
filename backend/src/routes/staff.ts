@@ -24,6 +24,10 @@ interface CreateDevicePairingBody {
   branchId?: string;
   deviceName?: string;
 }
+interface CashierLoginBody {
+  cashierId: string;
+  pin: string;
+}
 
 interface RedeemDevicePairingBody {
   pairingCode?: string;
@@ -55,6 +59,77 @@ function getSupabase(): SupabaseClient {
       persistSession: false,
     },
   });
+}
+
+/* ============================================================================
+ * POS BRANCH AUTHORIZATION
+ * ========================================================================== */
+
+async function verifyPosBranchAccess(
+  userId: string,
+  restaurantId: string,
+  branchId: string,
+): Promise<{ allowed: boolean; reason?: string }> {
+  const supabase = getSupabase();
+
+  const { data: branch, error: branchError } = await supabase
+    .from("branches")
+    .select("id")
+    .eq("id", branchId)
+    .eq("restaurant_id", restaurantId)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (branchError) {
+    throw new Error(`Branch lookup failed: ${branchError.message}`);
+  }
+
+  if (!branch) {
+    return { allowed: false, reason: "Branch not found or inactive." };
+  }
+
+  const { data: staffCredential, error: credentialError } = await supabase
+    .from("staff_credentials")
+    .select("user_id, is_active")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (credentialError) {
+    throw new Error(
+      `Staff credential lookup failed: ${credentialError.message}`,
+    );
+  }
+
+  // A cashier must have a credential record and an active assignment.
+  if (staffCredential) {
+    if (!staffCredential.is_active) {
+      return { allowed: false, reason: "Staff account is inactive." };
+    }
+
+    const { data: membership, error: membershipError } = await supabase
+      .from("branch_members")
+      .select("branch_id")
+      .eq("user_id", userId)
+      .eq("restaurant_id", restaurantId)
+      .eq("branch_id", branchId)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (membershipError) {
+      throw new Error(
+        `Branch membership lookup failed: ${membershipError.message}`,
+      );
+    }
+
+    if (!membership) {
+      return {
+        allowed: false,
+        reason: "You are not assigned to this branch.",
+      };
+    }
+  }
+
+  return { allowed: true };
 }
 
 /* ============================================================================
@@ -541,6 +616,241 @@ export async function staffRoutes(app: FastifyInstance) {
       }
     },
   );
+
+  /* ==========================================================================
+   * CASHIER LOGIN — CASHIER ID + SIX-DIGIT PIN
+   * ======================================================================== */
+
+  app.post(
+    "/staff/cashiers/login",
+    {
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["cashierId", "pin"],
+          properties: {
+            cashierId: {
+              type: "string",
+              minLength: 5,
+              maxLength: 254,
+            },
+            pin: {
+              type: "string",
+              minLength: 6,
+              maxLength: 6,
+              pattern: "^[0-9]{6}$",
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const body = request.body as CashierLoginBody;
+        const cashierId = normalize(body.cashierId).toLowerCase();
+        const pin = body.pin;
+
+        if (
+          !cashierId ||
+          cashierId.length > 254 ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cashierId) ||
+          !/^\d{6}$/.test(pin)
+        ) {
+          throw new StaffHttpError(401, "Invalid Cashier ID or PIN.");
+        }
+
+        const pepper = env.staffPinPepperV1;
+        const pepperVersion = env.staffPinPepperVersion;
+
+        if (
+          !pepper ||
+          pepper.length < 32 ||
+          !Number.isInteger(pepperVersion) ||
+          pepperVersion !== 1
+        ) {
+          request.log.error("Cashier login pepper configuration is invalid.");
+
+          throw new StaffHttpError(
+            503,
+            "Cashier login is temporarily unavailable.",
+          );
+        }
+
+        const ipKey = createHash("sha256")
+          .update(request.ip, "utf8")
+          .digest("hex");
+
+        const cashierKey = createHash("sha256")
+          .update(cashierId, "utf8")
+          .digest("hex");
+
+        await enforceDeviceRateLimit(
+          `staff:cashier-login:ip:${ipKey}`,
+          20,
+          900,
+        );
+
+        await enforceDeviceRateLimit(
+          `staff:cashier-login:id:${cashierKey}`,
+          5,
+          900,
+        );
+
+        const supabase = getSupabase();
+
+        const { data: credentials, error: lookupError } = await supabase.rpc(
+          "get_cashier_pin_login_v1",
+          {
+            p_email: cashierId,
+          },
+        );
+
+        if (lookupError) {
+          request.log.error(
+            {
+              code: lookupError.code,
+              message: lookupError.message,
+            },
+            "Cashier login credential lookup failed.",
+          );
+
+          throw new StaffHttpError(500, "Unable to sign in. Please try again.");
+        }
+
+        const record = credentials as {
+          user_id?: string;
+          email?: string;
+          restaurant_id?: string;
+          branch_id?: string;
+          pin_hash?: string;
+          pepper_version?: number;
+          locked_until?: string | null;
+        } | null;
+
+        if (
+          !record?.user_id ||
+          !record.email ||
+          !record.pin_hash ||
+          !record.restaurant_id ||
+          !record.branch_id
+        ) {
+          throw new StaffHttpError(401, "Invalid Cashier ID or PIN.");
+        }
+
+        if (
+          record.pepper_version !== pepperVersion ||
+          (record.locked_until &&
+            new Date(record.locked_until).getTime() > Date.now())
+        ) {
+          throw new StaffHttpError(401, "Invalid Cashier ID or PIN.");
+        }
+
+        const pinMaterial = createHmac("sha256", pepper)
+          .update(pin, "utf8")
+          .digest("hex");
+
+        let pinValid = false;
+
+        try {
+          pinValid = await argon2.verify(record.pin_hash, pinMaterial);
+        } catch {
+          pinValid = false;
+        }
+
+        const { data: verification, error: verificationError } =
+          await supabase.rpc("complete_cashier_pin_login_v1", {
+            p_user_id: record.user_id,
+            p_pin_hash_snapshot: record.pin_hash,
+            p_pin_valid: pinValid,
+          });
+
+        if (verificationError) {
+          request.log.error(
+            {
+              code: verificationError.code,
+              message: verificationError.message,
+            },
+            "Cashier PIN verification database operation failed.",
+          );
+
+          throw new StaffHttpError(500, "Unable to sign in. Please try again.");
+        }
+
+        const result = verification as {
+          success?: boolean;
+          locked?: boolean;
+          branch_id?: string;
+          restaurant_id?: string;
+        } | null;
+
+        if (
+          !result?.success ||
+          result.branch_id !== record.branch_id ||
+          result.restaurant_id !== record.restaurant_id
+        ) {
+          throw new StaffHttpError(
+            401,
+            "Invalid Cashier ID or PIN, or account temporarily locked.",
+          );
+        }
+
+        // Create a one-time Supabase magic-link token only after
+        // the PIN and active branch membership have been verified.
+        const { data: linkData, error: linkError } =
+          await supabase.auth.admin.generateLink({
+            type: "magiclink",
+            email: record.email,
+          });
+
+        const tokenHash = linkData?.properties?.hashed_token;
+
+        if (linkError || !tokenHash) {
+          request.log.error(
+            {
+              message: linkError?.message ?? "Missing magic-link token.",
+            },
+            "Cashier Supabase session token generation failed.",
+          );
+
+          throw new StaffHttpError(
+            500,
+            "Unable to create your session. Please try again.",
+          );
+        }
+
+        return reply.code(200).send({
+          success: true,
+          tokenHash,
+          cashier: {
+            userId: record.user_id,
+            restaurantId: record.restaurant_id,
+            branchId: record.branch_id,
+          },
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          {
+            error: error instanceof Error ? error.message : "Unknown error",
+          },
+          "Cashier login failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to sign in. Please try again.",
+        });
+      }
+    },
+  );
+
   /* ==========================================================================
    * CASHIER PIN ACTIVATION — PUBLIC, ONE-TIME CODE
    * ======================================================================== */

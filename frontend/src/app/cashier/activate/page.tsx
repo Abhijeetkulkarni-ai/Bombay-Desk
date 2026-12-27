@@ -87,7 +87,7 @@ const isSequence = (pin: string) =>
   "0123456789".includes(pin) || "9876543210".includes(pin);
 
 // Change this if your cashier login has its own route
-const LOGIN_PATH = "/login";
+const LOGIN_PATH = "/cashier/login";
 
 function SuccessScreen() {
   const router = useRouter();
