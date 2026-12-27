@@ -56,7 +56,6 @@ export interface CashierRegistrationResponse extends ApiResponse {
 
 export interface CashierPinActivationResponse extends ApiResponse {}
 
-
 export interface StaffMember {
   id: string;
   staffId: string;
@@ -70,7 +69,6 @@ export interface StaffMember {
   pinConfigured: boolean;
   joinedAt: string;
 }
-
 
 export interface StaffMembersResponse extends ApiResponse {
   members: StaffMember[];
@@ -91,9 +89,21 @@ export interface StaffDevicesResponse extends ApiResponse {
   devices: StaffDevice[];
 }
 
-/* ============================================================================
- * GENERIC STAFF LOGIN
- * ========================================================================== */
+export interface StaffActionResponse extends ApiResponse {
+  staff?: {
+    userId: string;
+    isActive: boolean;
+    revoked?: boolean;
+  };
+}
+
+export interface StaffSecurityCodeResponse extends ApiResponse {
+  activation: {
+    code: string;
+    expiresAt: string;
+    expiresInMinutes: number;
+  };
+}
 
 export interface StaffLoginResponse extends ApiResponse {
   tokenHash: string;
@@ -106,14 +116,77 @@ export interface StaffLoginResponse extends ApiResponse {
   };
 }
 
-/**
- * Public employee login.
- *
- * Every employee uses their Staff ID and six-digit PIN.
- * The backend resolves the actual role and branch membership.
- *
- * No owner access token is attached to this request.
- */
+/* ============================================================================
+ * AUTHENTICATED REQUEST HELPERS
+ * ========================================================================== */
+
+async function staffRequest<T>(
+  endpoint: string,
+  body: Record<string, unknown> = {},
+): Promise<T> {
+  const accessToken = await getSharedAccessToken();
+
+  if (!accessToken) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok || !payload?.success) {
+    throw new Error(
+      payload?.message ??
+        payload?.error?.message ??
+        `Staff request failed (${response.status}).`,
+    );
+  }
+
+  return payload as T;
+}
+
+async function staffGet<T>(endpoint: string): Promise<T> {
+  const accessToken = await getSharedAccessToken();
+
+  if (!accessToken) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: "no-store",
+  });
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok || !payload?.success) {
+    throw new Error(
+      payload?.message ??
+        payload?.error?.message ??
+        `Staff request failed (${response.status}).`,
+    );
+  }
+
+  return payload as T;
+}
+
+/* ============================================================================
+ * STAFF LOGIN
+ * ========================================================================== */
+
 export async function loginStaff(input: {
   staffId: string;
   pin: string;
@@ -144,10 +217,7 @@ export async function loginStaff(input: {
   const payload = await response.json().catch(() => null);
 
   if (!response.ok || !payload?.success) {
-    throw new Error(
-      payload?.message ??
-        "Invalid Staff ID or PIN.",
-    );
+    throw new Error(payload?.message ?? "Invalid Staff ID or PIN.");
   }
 
   if (
@@ -165,94 +235,9 @@ export async function loginStaff(input: {
 }
 
 /* ============================================================================
- * AUTHENTICATED STAFF MANAGEMENT REQUESTS
- * ========================================================================== */
-
-/**
- * Authenticated POST request for owner/staff management resources.
- */
-async function staffRequest<T>(
-  endpoint: string,
-  body: Record<string, unknown>,
-): Promise<T> {
-  const accessToken = await getSharedAccessToken();
-
-  if (!accessToken) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  });
-
-  const payload = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new Error(
-      payload?.message ??
-        payload?.error?.message ??
-        `Staff request failed (${response.status}).`,
-    );
-  }
-
-  if (!payload?.success) {
-    throw new Error(payload?.message ?? "Staff request failed.");
-  }
-
-  return payload as T;
-}
-
-/**
- * Authenticated GET request for staff resources.
- */
-async function staffGet<T>(endpoint: string): Promise<T> {
-  const accessToken = await getSharedAccessToken();
-
-  if (!accessToken) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${accessToken}`,
-    },
-    cache: "no-store",
-  });
-
-  const payload = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new Error(
-      payload?.message ??
-        payload?.error?.message ??
-        `Staff request failed (${response.status}).`,
-    );
-  }
-
-  if (!payload?.success) {
-    throw new Error(payload?.message ?? "Staff request failed.");
-  }
-
-  return payload as T;
-}
-
-/* ============================================================================
  * STAFF PIN ACTIVATION
  * ========================================================================== */
 
-/**
- * Public PIN activation.
- * Does not attach an owner access token.
- */
 export async function activateCashierPin(input: {
   activationCode: string;
   pin: string;
@@ -284,10 +269,6 @@ export async function activateCashierPin(input: {
  * STAFF DEVICES
  * ========================================================================== */
 
-/**
- * Generate a one-time pairing code.
- * Only an authenticated, authorized owner can create one.
- */
 export function createDevicePairingCode(input: {
   restaurantId: string;
   branchId: string;
@@ -299,9 +280,6 @@ export function createDevicePairingCode(input: {
   );
 }
 
-/**
- * List registered devices for a restaurant and branch.
- */
 export function listStaffDevices(input: {
   restaurantId: string;
   branchId: string;
@@ -316,15 +294,11 @@ export function listStaffDevices(input: {
   );
 }
 
-/**
- * Revoke a registered device and invalidate its active sessions.
- */
 export function revokeStaffDevice(
   deviceId: string,
 ): Promise<DeviceRevocationResponse> {
   return staffRequest<DeviceRevocationResponse>(
     `/staff/devices/${encodeURIComponent(deviceId)}/revoke`,
-    {},
   );
 }
 
@@ -332,9 +306,6 @@ export function revokeStaffDevice(
  * STAFF DIRECTORY
  * ========================================================================== */
 
-/**
- * List staff members for a restaurant and branch.
- */
 export function listStaffMembers(input: {
   restaurantId: string;
   branchId: string;
@@ -353,13 +324,6 @@ export function listStaffMembers(input: {
  * STAFF REGISTRATION
  * ========================================================================== */
 
-/**
- * Register a cashier.
- * Returns a one-time activation code for PIN setup.
- *
- * Kept under its existing name for compatibility with the
- * current owner-facing staff management implementation.
- */
 export function registerCashier(input: {
   restaurantId: string;
   branchId: string;
@@ -369,5 +333,86 @@ export function registerCashier(input: {
   return staffRequest<CashierRegistrationResponse>(
     "/staff/cashiers",
     input,
+  );
+}
+
+/* ============================================================================
+ * STAFF LIFECYCLE
+ *
+ * These routes will be implemented in the backend file next.
+ * ========================================================================== */
+
+function staffMemberEndpoint(
+  userId: string,
+  action: string,
+): string {
+  return `/staff/members/${encodeURIComponent(userId)}/${action}`;
+}
+
+export function deactivateStaffMember(input: {
+  restaurantId: string;
+  branchId: string;
+  userId: string;
+}): Promise<StaffActionResponse> {
+  return staffRequest(
+    staffMemberEndpoint(input.userId, "deactivate"),
+    {
+      restaurantId: input.restaurantId,
+      branchId: input.branchId,
+    },
+  );
+}
+
+export function reactivateStaffMember(input: {
+  restaurantId: string;
+  branchId: string;
+  userId: string;
+}): Promise<StaffActionResponse> {
+  return staffRequest(
+    staffMemberEndpoint(input.userId, "reactivate"),
+    {
+      restaurantId: input.restaurantId,
+      branchId: input.branchId,
+    },
+  );
+}
+
+export function revokeStaffMember(input: {
+  restaurantId: string;
+  userId: string;
+}): Promise<StaffActionResponse> {
+  return staffRequest(
+    staffMemberEndpoint(input.userId, "revoke"),
+    {
+      restaurantId: input.restaurantId,
+    },
+  );
+}
+
+export function resetStaffPin(input: {
+  restaurantId: string;
+  branchId: string;
+  userId: string;
+}): Promise<StaffSecurityCodeResponse> {
+  return staffRequest(
+    staffMemberEndpoint(input.userId, "reset-pin"),
+    {
+      restaurantId: input.restaurantId,
+      branchId: input.branchId,
+    },
+  );
+}
+
+export function regenerateStaffActivationCode(input: {
+  restaurantId: string;
+  branchId: string;
+  userId: string;
+}): Promise<StaffSecurityCodeResponse> {
+  return staffRequest(
+    staffMemberEndpoint(input.userId, "regenerate-code"),
+    {
+      restaurantId: input.restaurantId,
+      branchId: input.branchId,
+    },
   );
 }

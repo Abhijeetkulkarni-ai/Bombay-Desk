@@ -1,3 +1,4 @@
+
 BEGIN;
 
 -- ============================================================
@@ -21,6 +22,23 @@ CREATE TABLE IF NOT EXISTS public.staff_identities (
             AND staff_id ~ '^[a-z0-9][a-z0-9._-]*@bombaydesk[.]com$'
         )
 );
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'public.staff_identities'::regclass
+          AND conname = 'staff_identities_staff_id_format_check'
+    ) THEN
+        ALTER TABLE public.staff_identities
+        ADD CONSTRAINT staff_identities_staff_id_format_check
+        CHECK (
+            staff_id = LOWER(staff_id)
+            AND staff_id ~ '^[a-z0-9][a-z0-9._-]*@bombaydesk[.]com$'
+        );
+    END IF;
+END;
+$$;
 
 CREATE INDEX IF NOT EXISTS staff_identities_staff_id_lookup_idx
     ON public.staff_identities (LOWER(staff_id));
@@ -88,10 +106,8 @@ BEGIN
 
     v_base := LEFT(v_base, 48);
 
-    -- Serialize allocation for the same base ID.
-    PERFORM PG_ADVISORY_XACT_LOCK(
-        HASHTEXTENDED(v_base, 0)
-    );
+    -- Serialize all allocations to prevent suffix collisions.
+    PERFORM PG_ADVISORY_XACT_LOCK(726194203::BIGINT);
 
     LOOP
         IF v_suffix = 0 THEN
@@ -187,8 +203,8 @@ GRANT EXECUTE ON FUNCTION public.ensure_staff_identity_v1(UUID)
 
 -- ============================================================
 -- 4. AUTOMATIC IDENTITY CREATION
--- Existing register_cashier_v1 inserts credentials after profile.
--- This trigger assigns the Staff ID in that same transaction.
+-- Existing registration inserts credentials after profile.
+-- This trigger assigns the Staff ID in the same transaction.
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION public.staff_credentials_assign_identity_trg_v1()
@@ -317,6 +333,10 @@ GRANT ALL ON public.staff_security_tokens TO service_role;
 -- 7. STAFF ID LOGIN LOOKUP
 -- Accepts Staff ID and legacy Auth email during transition.
 -- Returns private Auth email for Supabase session creation.
+--
+-- NOTE:
+-- Currently selects the oldest active branch when a staff
+-- member belongs to multiple active branches.
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION public.get_cashier_pin_login_v1(
@@ -385,9 +405,16 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.get_cashier_pin_login_v1(TEXT)
+    FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.get_cashier_pin_login_v1(TEXT)
+    TO service_role;
+
 
 -- ============================================================
--- 8. CORRECT STAFF DIRECTORY STATUS
+-- 8. STAFF DIRECTORY
+-- Preserve existing API contract: staff_id, not email.
 -- Pending PIN setup must never be displayed as active.
 -- ============================================================
 
@@ -398,8 +425,8 @@ CREATE OR REPLACE FUNCTION public.list_staff_members_v1(
 )
 RETURNS TABLE (
     user_id UUID,
+    staff_id TEXT,
     full_name TEXT,
-    email TEXT,
     phone TEXT,
     avatar_url TEXT,
     job_title TEXT,
@@ -411,7 +438,7 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = pg_catalog, public
 AS $$
 BEGIN
     IF NOT EXISTS (
@@ -441,8 +468,8 @@ BEGIN
     RETURN QUERY
     SELECT
         p.id,
-        p.full_name,
         si.staff_id,
+        p.full_name,
         p.phone,
         p.avatar_url,
         p.job_title,
@@ -490,10 +517,19 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.list_staff_members_v1(
+    UUID, UUID, UUID
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.list_staff_members_v1(
+    UUID, UUID, UUID
+) TO service_role;
+
 
 -- ============================================================
 -- 9. BRANCH-SCOPED DEACTIVATION
 -- Does not delete staff or historical records.
+-- Revokes pending security and activation tokens.
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION public.deactivate_staff_member_v1(
@@ -562,6 +598,14 @@ BEGIN
       AND user_id = p_target_user_id;
 
     UPDATE public.staff_security_tokens
+    SET revoked_at = CLOCK_TIMESTAMP()
+    WHERE restaurant_id = p_restaurant_id
+      AND branch_id = p_branch_id
+      AND user_id = p_target_user_id
+      AND used_at IS NULL
+      AND revoked_at IS NULL;
+
+    UPDATE public.staff_activation_codes
     SET revoked_at = CLOCK_TIMESTAMP()
     WHERE restaurant_id = p_restaurant_id
       AND branch_id = p_branch_id
@@ -697,6 +741,7 @@ $$;
 
 -- ============================================================
 -- 11. RPC PERMISSIONS
+-- Service role only. Backend must authorize the actual actor.
 -- ============================================================
 
 REVOKE ALL ON FUNCTION public.deactivate_staff_member_v1(
@@ -716,3 +761,144 @@ GRANT EXECUTE ON FUNCTION public.revoke_staff_member_v1(
 ) TO service_role;
 
 COMMIT;
+
+
+-- ============================================================
+-- 12. ONE RESTAURANT + ONE BRANCH PER STAFF MEMBER
+-- Owners may manage multiple branches.
+-- Staff assignments remain reserved after deactivation.
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION public.enforce_single_staff_assignment_v1()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+    v_is_owner BOOLEAN := FALSE;
+BEGIN
+    -- Serialize all assignment changes for this user.
+    PERFORM pg_advisory_xact_lock(
+        hashtextextended(NEW.user_id::TEXT, 0)
+    );
+
+    IF TG_TABLE_NAME = 'restaurant_members' THEN
+
+        -- Owners are allowed to manage multiple branches.
+        IF NEW.role::TEXT = 'owner' THEN
+            RETURN NEW;
+        END IF;
+
+        -- Reject another non-owner restaurant membership.
+        IF EXISTS (
+            SELECT 1
+            FROM public.restaurant_members rm
+            WHERE rm.user_id = NEW.user_id
+              AND rm.restaurant_id <> NEW.restaurant_id
+              AND rm.role::TEXT <> 'owner'
+        ) THEN
+            RAISE EXCEPTION
+                'Staff member already belongs to another restaurant';
+        END IF;
+
+        -- Reject another non-owner branch assignment.
+        IF EXISTS (
+            SELECT 1
+            FROM public.branch_members bm
+            INNER JOIN public.restaurant_members rm
+                ON rm.user_id = bm.user_id
+                AND rm.restaurant_id = bm.restaurant_id
+            WHERE bm.user_id = NEW.user_id
+              AND rm.role::TEXT <> 'owner'
+              AND (
+                  bm.restaurant_id <> NEW.restaurant_id
+                  OR bm.branch_id NOT IN (
+                      SELECT branch_id
+                      FROM public.branch_members
+                      WHERE user_id = NEW.user_id
+                        AND restaurant_id = NEW.restaurant_id
+                  )
+              )
+        ) THEN
+            RAISE EXCEPTION
+                'Staff member already has another branch assignment';
+        END IF;
+
+    ELSIF TG_TABLE_NAME = 'branch_members' THEN
+
+        SELECT COALESCE(
+            (
+                SELECT rm.role::TEXT = 'owner'
+                FROM public.restaurant_members rm
+                WHERE rm.user_id = NEW.user_id
+                  AND rm.restaurant_id = NEW.restaurant_id
+            ),
+            FALSE
+        )
+        INTO v_is_owner;
+
+        IF v_is_owner THEN
+            RETURN NEW;
+        END IF;
+
+        -- Reject another non-owner restaurant membership.
+        IF EXISTS (
+            SELECT 1
+            FROM public.restaurant_members rm
+            WHERE rm.user_id = NEW.user_id
+              AND rm.restaurant_id <> NEW.restaurant_id
+              AND rm.role::TEXT <> 'owner'
+        ) THEN
+            RAISE EXCEPTION
+                'Staff member already belongs to another restaurant';
+        END IF;
+
+        -- Reject every different branch assignment,
+        -- including inactive historical memberships.
+        IF EXISTS (
+            SELECT 1
+            FROM public.branch_members bm
+            INNER JOIN public.restaurant_members rm
+                ON rm.user_id = bm.user_id
+                AND rm.restaurant_id = bm.restaurant_id
+            WHERE bm.user_id = NEW.user_id
+              AND rm.role::TEXT <> 'owner'
+              AND (
+                  bm.restaurant_id <> NEW.restaurant_id
+                  OR bm.branch_id <> NEW.branch_id
+              )
+        ) THEN
+            RAISE EXCEPTION
+                'Staff member is already assigned to another branch';
+        END IF;
+
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS enforce_single_staff_restaurant
+    ON public.restaurant_members;
+
+CREATE TRIGGER enforce_single_staff_restaurant
+BEFORE INSERT OR UPDATE OF user_id, restaurant_id, role
+ON public.restaurant_members
+FOR EACH ROW
+EXECUTE FUNCTION public.enforce_single_staff_assignment_v1();
+
+DROP TRIGGER IF EXISTS enforce_single_staff_branch
+    ON public.branch_members;
+
+CREATE TRIGGER enforce_single_staff_branch
+BEFORE INSERT OR UPDATE OF user_id, restaurant_id, branch_id
+ON public.branch_members
+FOR EACH ROW
+EXECUTE FUNCTION public.enforce_single_staff_assignment_v1();
+
+REVOKE ALL ON FUNCTION public.enforce_single_staff_assignment_v1()
+    FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.enforce_single_staff_assignment_v1()
+    TO service_role;

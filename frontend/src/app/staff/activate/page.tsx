@@ -6,7 +6,7 @@ import type { FormEvent } from "react";
 import { Eye, EyeOff, Moon, Sun, Users } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BombayDeskLogo } from "@/components/brand/bombay-desk-logoi";
-
+import { activateCashierPin } from "@/lib/api/staff";
 function ThemeToggle() {
     const [theme, setTheme] = useState<"light" | "dark">("dark");
 
@@ -103,12 +103,12 @@ const isSequence = (pin: string) =>
     "0123456789".includes(pin) ||
     "9876543210".includes(pin);
 
-const LOGIN_PATH = "/cashier/login";
+const LOGIN_PATH = "/staff/login";
 
 function CashierActivateForm() {
     const router = useRouter();
     const codeFromLink = useSearchParams().get("code") ?? "";
-
+    const [submitting, setSubmitting] = useState(false);
     const [activationCode, setActivationCode] = useState(codeFromLink);
     const [pin, setPin] = useState("");
     const [confirmPin, setConfirmPin] = useState("");
@@ -173,20 +173,38 @@ function CashierActivateForm() {
         setStep("pin");
     }
 
-    function handleFinish(event: FormEvent<HTMLFormElement>) {
+    async function handleFinish(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setMessage("");
 
-        if (!valid) {
+        if (!valid || submitting) {
             setMessage("Please complete all PIN requirements before continuing.");
             setMessageTone("err");
             return;
         }
 
-        setMessage(
-            "Your staff activation interface is ready. Account activation and PIN saving will be connected when the staff backend is implemented.",
-        );
-        setMessageTone("ok");
+        try {
+            setSubmitting(true);
+
+            await activateCashierPin({
+                activationCode: activationCode.trim(),
+                pin,
+            });
+
+            setMessage("Your staff PIN is active. You can now sign in.");
+            setMessageTone("ok");
+
+            router.replace(LOGIN_PATH);
+        } catch (error) {
+            setMessage(
+                error instanceof Error
+                    ? error.message
+                    : "PIN activation failed. Please try again.",
+            );
+            setMessageTone("err");
+        } finally {
+            setSubmitting(false);
+        }
     }
 
     return (
@@ -349,7 +367,7 @@ function CashierActivateForm() {
 
                     <button
                         type="submit"
-                        disabled={!valid}
+                        disabled={!valid || submitting}
                         className="app-button app-button-primary app-button-lg !font-medium !tracking-wide !rounded-xl !shadow-[0_4px_12px_rgba(0,0,0,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:!shadow-[0_7px_18px_rgba(0,0,0,0.18)] active:translate-y-0"
                     >
                         Complete staff setup
@@ -370,13 +388,13 @@ function CashierActivateForm() {
 
             <p className="auth-note">
                 Already activated your account?{" "}
-<button
-  type="button"
-  className="inline-flex justify-start text-left px-0 py-2 text-sm font-medium tracking-wide text-[var(--accent)] transition-all duration-200 hover:-translate-y-0.5 hover:font-bold hover:text-lg hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] active:translate-y-0"
-  onClick={() => router.push(LOGIN_PATH)}
->
-  Staff login
-</button>
+                <button
+                    type="button"
+                    className="inline-flex justify-start text-left px-0 py-2 text-sm font-medium tracking-wide text-[var(--accent)] transition-all duration-200 hover:-translate-y-0.5 hover:font-bold hover:text-lg hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] active:translate-y-0"
+                    onClick={() => router.push(LOGIN_PATH)}
+                >
+                    Staff login
+                </button>
             </p>
 
             <p className="auth-note">
