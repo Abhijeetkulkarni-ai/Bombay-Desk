@@ -1,0 +1,263 @@
+
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Delete,
+  Store,
+  ShieldCheck,
+} from "lucide-react";
+import BombayDeskLogo from "@/components/brand/bombay-desk-logoi";
+
+const STAFF_ID_KEY = "bombay-desk-staff-id";
+
+export default function StaffLoginPage() {
+  const [step, setStep] = useState<"staff-id" | "pin">("staff-id");
+  const [staffId, setStaffId] = useState("");
+  const [remember, setRemember] = useState(false);
+  const [pin, setPin] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STAFF_ID_KEY);
+      if (saved) {
+        setStaffId(saved);
+        setRemember(true);
+      }
+    } catch {}
+  }, []);
+
+  function continueToPin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage("");
+
+    const id = staffId.trim();
+
+    if (!id) {
+      setMessage("Please enter your Staff ID.");
+      return;
+    }
+
+    try {
+      if (remember) {
+        localStorage.setItem(STAFF_ID_KEY, id);
+      } else {
+        localStorage.removeItem(STAFF_ID_KEY);
+      }
+    } catch {}
+
+    setStaffId(id);
+    setStep("pin");
+  }
+
+  function enterDigit(value: string) {
+    setMessage("");
+    setPin((current) =>
+      current.length < 6 ? current + value : current
+    );
+  }
+
+  function goBack() {
+    setStep("staff-id");
+    setPin("");
+    setMessage("");
+  }
+
+  function unlock() {
+    if (pin.length !== 6) return;
+
+    // UI-only phase. Authentication will be connected in the next phase.
+    setMessage("Staff authentication will be connected in the next phase.");
+  }
+
+  return (
+    <main
+      className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[var(--bg)] px-4 py-10 text-[var(--ink)]"
+      style={{
+        backgroundImage:
+          "linear-gradient(rgba(8,15,11,.76),rgba(8,15,11,.82)),url('/images/staff-login-bg.jpg')",
+        backgroundPosition: "center",
+        backgroundSize: "cover",
+      }}
+    >
+      <div className="pointer-events-none absolute inset-0 bg-black/10" />
+
+      <section className="relative z-10 w-full max-w-[440px]">
+
+        {/* Brand */}
+        <header className="mb-10 text-center">
+         <BombayDeskLogo 
+         showSubtitle={false}/>
+        </header>
+
+        {/* Staff ID step */}
+        {step === "staff-id" && (
+          <div className="rounded-2xl border border-white/15 bg-black/30 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
+            <div className="mb-8 text-center">
+              <h1 className="text-3xl font-bold tracking-tight text-white">
+                Welcome to your shift
+              </h1>
+
+              <p className="mt-3 text-sm leading-6 text-white/65">
+                Enter your Staff ID to access your restaurant workspace.
+              </p>
+            </div>
+
+            <form onSubmit={continueToPin}>
+              <label
+                htmlFor="staffId"
+                className="mb-2 block text-sm font-semibold text-white/85"
+              >
+                Staff ID
+              </label>
+
+              <input
+                id="staffId"
+                type="text"
+                autoComplete="username"
+                autoFocus
+                required
+                value={staffId}
+                onChange={(event) => setStaffId(event.target.value)}
+                placeholder="Enter your Staff ID"
+                className="h-14 w-full rounded-xl border border-white/25 bg-white/10 px-4 text-base text-white outline-none placeholder:text-white/40 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20"
+              />
+
+              <label className="mt-5 flex cursor-pointer items-center gap-3 text-sm text-white/75">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                  className="h-4 w-4 accent-[var(--accent)]"
+                />
+                Remember my Staff ID
+              </label>
+
+              {message && (
+                <p role="alert" className="mt-4 text-sm text-red-300">
+                  {message}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="mt-7 flex min-h-12 w-full items-center justify-center rounded-full bg-[var(--accent)] px-5 py-3 text-sm font-bold text-[var(--accent-foreground)] transition hover:opacity-90"
+              >
+                Continue
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* PIN step */}
+        {step === "pin" && (
+          <div className="text-center">
+            <div className="mb-7">
+              <div className="mx-auto mb-4 flex h-[76px] w-[76px] items-center justify-center rounded-full border-2 border-[var(--accent)] bg-white/10 text-2xl font-bold text-white backdrop-blur-md">
+                {staffId.slice(0, 1).toUpperCase()}
+              </div>
+
+              <p className="font-semibold text-white">{staffId}</p>
+
+              <button
+                type="button"
+                onClick={goBack}
+                className="mt-2 inline-flex items-center gap-1 text-xs text-white/60 hover:text-white"
+              >
+                <ArrowLeft size={13} />
+                Change Staff ID
+              </button>
+            </div>
+
+            <h1 className="text-3xl font-bold tracking-tight text-white">
+              Enter your PIN
+            </h1>
+
+            <p className="mt-2 text-sm text-white/60">
+              Enter your six-digit PIN to continue.
+            </p>
+
+            {/* PIN indicators */}
+            <div className="my-8 flex justify-center gap-4">
+              {Array.from({ length: 6 }).map((_, index) => (
+                <span
+                  key={index}
+                  className={`h-3.5 w-3.5 rounded-full border transition ${
+                    pin.length > index
+                      ? "border-[var(--accent)] bg-[var(--accent)]"
+                      : "border-white/60 bg-white/10"
+                  }`}
+                />
+              ))}
+            </div>
+
+            {/* Numeric keypad */}
+            <div className="mx-auto grid max-w-[410px] grid-cols-3 gap-3 sm:gap-4">
+              {["1","2","3","4","5","6","7","8","9","C","0","DEL"].map(
+                (key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      if (key === "C") {
+                        setPin("");
+                        setMessage("");
+                      } else if (key === "DEL") {
+                        setPin((value) => value.slice(0, -1));
+                        setMessage("");
+                      } else {
+                        enterDigit(key);
+                      }
+                    }}
+                    className="flex h-[68px] items-center justify-center rounded-full border border-white/25 bg-white/[0.09] text-2xl font-semibold text-white backdrop-blur-md transition hover:bg-white/20 active:scale-95 sm:h-[76px]"
+                  >
+                    {key === "DEL" ? (
+                      <Delete size={23} />
+                    ) : key}
+                  </button>
+                )
+              )}
+            </div>
+
+            {message && (
+              <p role="status" className="mt-5 text-sm text-white/80">
+                {message}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={unlock}
+              disabled={pin.length !== 6}
+              className="mt-8 flex min-h-[52px] w-full items-center justify-center rounded-full bg-[var(--accent)] px-5 py-3 text-sm font-bold text-[var(--accent-foreground)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Unlock
+            </button>
+          </div>
+        )}
+
+        {/* Footer */}
+        <footer className="mt-12 text-center">
+          <div className="flex items-center justify-center gap-2 text-xs text-white/65">
+            <ShieldCheck size={15} />
+            Secure restaurant staff access
+          </div>
+
+          <p className="mt-4 text-xs text-white/40">
+            Powered by Bombay Desk
+          </p>
+
+          <Link
+            href="/login"
+            className="mt-4 inline-block text-xs text-white/60 underline underline-offset-4 hover:text-white"
+          >
+            Restaurant owner login
+          </Link>
+        </footer>
+      </section>
+    </main>
+  );
+}

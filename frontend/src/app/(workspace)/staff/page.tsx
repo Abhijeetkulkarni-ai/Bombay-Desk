@@ -120,6 +120,10 @@ export default function StaffPage() {
   const [selectedStaff, setSelectedStaff] =
     useState<StaffMember | null>(null);
 
+  const [staffAction, setStaffAction] = useState<
+    "status" | "delete" | "reset-pin" | "regenerate-code" | null
+  >(null);
+
   const [showAddModal, setShowAddModal] = useState(false);
   const [activation, setActivation] =
     useState<(CashierRegistrationResponse["activation"] & { cashierId: string }) | null>(null);
@@ -243,9 +247,11 @@ export default function StaffPage() {
               <span className="text-[var(--ink)]">Staff</span>
             </div>
 
-            <h1 className="app-page-title">Staff</h1>
+            <h1 className="text-[25px] font-medium tracking-[-0.04em] text-[var(--ink)]">
+              Staff
+            </h1>
 
-            <p className="app-page-description">
+            <p className="mt-1 text-xs text-[var(--muted)]">
               Manage your team, roles and staff access.
             </p>
           </div>
@@ -349,7 +355,7 @@ export default function StaffPage() {
                 key={role}
                 onClick={() => setActiveRole(role)}
                 aria-pressed={activeRole === role}
-                className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${activeRole === role
+                className={`rounded-lg border px-3 py-1.5 text-[11px] font-medium transition-colors ${activeRole === role
                     ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
                     : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
                   }`}
@@ -367,10 +373,11 @@ export default function StaffPage() {
               key={status}
               onClick={() => setActiveStatus(status)}
               aria-pressed={activeStatus === status}
-              className={`rounded-xl px-3 py-1.5 text-[10px] font-semibold transition-colors ${activeStatus === status
-                  ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
-                  : "bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
-                }`}
+              className={`rounded-lg px-3 py-1.5 text-[10px] font-medium transition-colors ${
+  activeStatus === status
+    ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+    : "bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
+}`}
             >
               {status}
             </button>
@@ -539,7 +546,19 @@ export default function StaffPage() {
       {selectedStaff && (
         <StaffDrawer
           member={selectedStaff}
-          onClose={() => setSelectedStaff(null)}
+          onClose={() => {
+            setSelectedStaff(null);
+            setStaffAction(null);
+          }}
+          onAction={setStaffAction}
+        />
+      )}
+
+      {selectedStaff && staffAction && (
+        <StaffActionModal
+          member={selectedStaff}
+          action={staffAction}
+          onClose={() => setStaffAction(null)}
         />
       )}
 
@@ -580,22 +599,22 @@ function MetricCard({
   icon: React.ComponentType<{ size?: number }>;
 }) {
   return (
-    <div className="app-card p-4 sm:p-5">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-medium text-[var(--muted)]">
+    <div className="app-card min-w-0 p-3.5 sm:p-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="truncate text-[11px] font-medium text-[var(--muted)]">
           {label}
         </p>
 
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
-          <Icon size={15} />
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+          <Icon size={14} />
         </div>
       </div>
 
-      <p className="mt-3 text-[25px] font-semibold tracking-[-0.04em] text-[var(--ink)]">
+      <p className="mt-2 text-[22px] font-medium leading-none tracking-[-0.04em] text-[var(--ink)]">
         {value}
       </p>
 
-      <p className="mt-1 text-[10px] text-[var(--muted)]">
+      <p className="mt-2 truncate text-[10px] text-[var(--muted)]">
         {helper}
       </p>
     </div>
@@ -618,23 +637,23 @@ function SummaryCard({
   icon: React.ComponentType<{ size?: number }>;
 }) {
   return (
-    <div className="app-card flex items-center justify-between p-5">
-      <div>
-        <p className="text-xs font-medium text-[var(--muted)]">
+    <div className="app-card flex items-center justify-between gap-3 p-4">
+      <div className="min-w-0">
+        <p className="text-[11px] font-medium text-[var(--muted)]">
           {label}
         </p>
 
-        <p className="mt-2 text-[25px] font-semibold tracking-[-0.04em] text-[var(--ink)]">
+        <p className="mt-1.5 text-[22px] font-medium leading-none tracking-[-0.04em] text-[var(--ink)]">
           {value}
         </p>
 
-        <p className="mt-1 text-[10px] text-[var(--muted)]">
+        <p className="mt-1.5 text-[10px] text-[var(--muted)]">
           {helper}
         </p>
       </div>
 
-      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
-        <Icon size={17} />
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+        <Icon size={16} />
       </div>
     </div>
   );
@@ -656,7 +675,7 @@ function StaffRow({
       onClick={onClick}
       className="cursor-pointer border-b border-[var(--border)] transition-colors last:border-b-0 hover:bg-[var(--surface-hover)]"
     >
-      <td className="px-5 py-4">
+      <td className="px-5 py-3">
         <div className="flex items-center gap-3">
           <Avatar initials={member.avatar} />
 
@@ -672,13 +691,13 @@ function StaffRow({
         </div>
       </td>
 
-      <td className="px-4 py-4">
+      <td className="px-4 py-3">
         <span className="inline-flex rounded-lg bg-[var(--surface-hover)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
           {member.role}
         </span>
       </td>
 
-      <td className="px-4 py-4">
+      <td className="px-4 py-3">
         <p className="text-xs font-medium text-[var(--ink-secondary)]">
           {member.phone || "No phone added"}
         </p>
@@ -687,7 +706,7 @@ function StaffRow({
         </p>
       </td>
 
-      <td className="px-4 py-4">
+      <td className="px-4 py-3">
         {member.pinConfigured ? (
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ok)]">
             <ShieldCheck size={14} />
@@ -701,7 +720,7 @@ function StaffRow({
         )}
       </td>
 
-      <td className="px-4 py-4">
+      <td className="px-4 py-3">
         <StatusBadge status={member.status} />
       </td>
 
@@ -727,7 +746,7 @@ function StaffRow({
 
 function Avatar({ initials }: { initials: string }) {
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-xs font-bold text-[var(--accent)]">
+    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[11px] font-semibold text-[var(--accent)]">
       {initials || "ST"}
     </div>
   );
@@ -774,130 +793,352 @@ function StatusBadge({
 /* Staff drawer */
 /* ---------------------------------- */
 
+
+
+
 function StaffDrawer({
   member,
   onClose,
+  onAction,
 }: {
   member: StaffMember;
   onClose: () => void;
+  onAction: (
+    action: "status" | "delete" | "reset-pin" | "regenerate-code"
+  ) => void;
 }) {
+  const isPending = !member.pinConfigured;
+  const isActive = member.status === "Active";
+
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[3px]"
       onClick={onClose}
     >
       <div
-        className="h-full w-full max-w-[440px] overflow-y-auto border-l border-[var(--border)] bg-[var(--surface)] shadow-2xl"
+        className="flex h-full w-full max-w-[390px] flex-col border-l border-[var(--border)] bg-[var(--surface)] shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-5">
+        {/* Drawer heading */}
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
           <div>
-            <p className="text-xs font-medium text-[var(--muted)]">
-              Staff profile
+            <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--muted)]">
+              Team / Directory
             </p>
-
-            <h2 className="mt-1 text-[25px] font-semibold tracking-[-0.04em] text-[var(--ink)]">
-              {member.name}
+            <h2 className="mt-1 text-base font-semibold tracking-tight text-[var(--ink)]">
+              Staff details
             </h2>
           </div>
 
           <button
             onClick={onClose}
+            className="app-icon-button h-8 w-8"
             aria-label="Close staff profile"
-            className="app-icon-button h-9 w-9"
           >
-            <X size={17} />
+            <X size={15} />
           </button>
         </div>
 
-        <div className="p-6">
-          <div className="flex items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-sm font-bold text-[var(--accent)]">
-              {member.avatar}
-            </div>
+        {/* Scrollable content */}
+        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          {/* Staff identity */}
+          <section>
+            <div className="flex items-center gap-3">
+              <div className="relative shrink-0">
+                <Avatar initials={member.avatar} />
+                <span
+                  className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface)] ${
+                    isActive ? "bg-[var(--ok)]" : "bg-amber-500"
+                  }`}
+                />
+              </div>
 
-            <div className="min-w-0">
-              <p className="text-base font-semibold text-[var(--ink)]">
-                {member.name}
-              </p>
-
-              <p className="mt-1 text-xs text-[var(--muted)]">
-                {member.role}
-              </p>
-
-              <div className="mt-2">
-                <StatusBadge status={member.status} />
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-[15px] font-semibold tracking-tight text-[var(--ink)]">
+                  {member.name}
+                </h3>
+                <p className="mt-0.5 text-xs text-[var(--muted)]">
+                  {member.role}
+                  {member.branch ? ` · ${member.branch}` : ""}
+                </p>
+                <div className="mt-2">
+                  <StatusBadge status={member.status} />
+                </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <DetailBox
-              label="Role"
-              value={member.role}
-              icon={BriefcaseBusiness}
-            />
-
-            <DetailBox
-              label="Joined"
-              value={member.joined}
-              icon={UserPlus}
-            />
-
-            <DetailBox
-              label="Branch"
-              value={member.branch}
-              icon={Users}
-            />
-
-            <DetailBox
-              label="PIN access"
-              value={
-                member.pinConfigured
-                  ? "Configured"
-                  : "Setup pending"
-              }
-              icon={KeyRound}
-            />
-          </div>
-
-          <div className="mt-6">
-            <p className="text-sm font-semibold text-[var(--ink)]">
-              Contact details
-            </p>
-
-            <div className="mt-3 space-y-2">
-              <ContactRow
-                icon={Phone}
-                label="Phone"
-                value={member.phone || "Not provided"}
-              />
-
-              <ContactRow
-                icon={Mail}
-                label="Email"
-                value={member.email || "Not provided"}
-              />
+          {/* Staff information */}
+          <section className="overflow-hidden rounded-xl border border-[var(--border)]">
+            <div className="flex items-center justify-between border-b border-[var(--border)] px-3.5 py-2.5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
+                Personal information
+              </p>
+              <span className="text-[10px] text-[var(--muted)]">
+                Staff profile
+              </span>
             </div>
-          </div>
 
-          {!member.pinConfigured && (
-            <div className="mt-6 flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+            <div className="divide-y divide-[var(--border)]">
+              <div className="px-3.5 py-3">
+                <p className="text-[10px] text-[var(--muted)]">
+                  Staff ID
+                </p>
+                <p className="mt-1 break-all text-xs font-medium text-[var(--ink)]">
+                  {member.email || "Not assigned"}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 divide-x divide-[var(--border)]">
+                <div className="min-w-0 px-3.5 py-3">
+                  <p className="text-[10px] text-[var(--muted)]">
+                    Phone
+                  </p>
+                  <p className="mt-1 truncate text-xs font-medium text-[var(--ink)]">
+                    {member.phone || "Not provided"}
+                  </p>
+                </div>
+
+                <div className="min-w-0 px-3.5 py-3">
+                  <p className="text-[10px] text-[var(--muted)]">
+                    Branch
+                  </p>
+                  <p className="mt-1 truncate text-xs font-medium text-[var(--ink)]">
+                    {member.branch || "Not assigned"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 divide-x divide-[var(--border)]">
+                <div className="min-w-0 px-3.5 py-3">
+                  <p className="text-[10px] text-[var(--muted)]">
+                    Role
+                  </p>
+                  <p className="mt-1 truncate text-xs font-medium text-[var(--ink)]">
+                    {member.role}
+                  </p>
+                </div>
+
+                <div className="min-w-0 px-3.5 py-3">
+                  <p className="text-[10px] text-[var(--muted)]">
+                    Joined
+                  </p>
+                  <p className="mt-1 truncate text-xs font-medium text-[var(--ink)]">
+                    {member.joined || "—"}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* PIN setup notice */}
+          {isPending && (
+            <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/20 bg-amber-500/[0.06] px-3 py-3">
               <KeyRound
-                size={17}
-                className="mt-0.5 shrink-0 text-[var(--accent)]"
+                size={15}
+                className="mt-0.5 shrink-0 text-amber-600"
               />
               <div>
-                <p className="text-xs font-semibold text-[var(--ink)]">
+                <p className="text-xs font-medium text-amber-600">
                   PIN setup pending
                 </p>
-                <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
-                  This staff member has not configured their cashier PIN yet.
+                <p className="mt-1 text-[10px] leading-relaxed text-[var(--muted)]">
+                  This staff member must complete their PIN setup before
+                  their account becomes active.
                 </p>
               </div>
             </div>
           )}
+
+          {/* Account actions */}
+          <section>
+            <div className="mb-2.5">
+              <h3 className="text-xs font-semibold text-[var(--ink)]">
+                Manage staff
+              </h3>
+              <p className="mt-0.5 text-[10px] text-[var(--muted)]">
+                Security and invitation controls
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              {/* Reset PIN */}
+              <button
+                type="button"
+                onClick={() => onAction("reset-pin")}
+                className="group flex w-full items-center gap-3 rounded-lg border border-[var(--border)] px-3 py-3 text-left transition-colors hover:border-[var(--accent)]/40 hover:bg-[var(--surface-hover)]"
+              >
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--surface-hover)] text-[var(--muted)] transition-colors group-hover:text-[var(--accent)]">
+                  <KeyRound size={15} />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-[var(--ink)]">
+                    Forgot / Reset PIN
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-[var(--muted)]">
+                    {isPending
+                      ? "Assist with account setup"
+                      : "Restore login access"}
+                  </p>
+                </div>
+
+                <ChevronDown
+                  size={14}
+                  className="-rotate-90 text-[var(--muted)]"
+                />
+              </button>
+
+              {/* Regenerate activation code */}
+              <button
+                type="button"
+                onClick={() => onAction("regenerate-code")}
+                className="group flex w-full items-center gap-3 rounded-lg border border-[var(--border)] px-3 py-3 text-left transition-colors hover:border-[var(--accent)]/40 hover:bg-[var(--surface-hover)]"
+              >
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--surface-hover)] text-[var(--muted)] transition-colors group-hover:text-[var(--accent)]">
+                  <RefreshCw size={15} />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-[var(--ink)]">
+                    Regenerate activation code
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-[var(--muted)]">
+                    Issue a fresh staff invitation
+                  </p>
+                </div>
+
+                <ChevronDown
+                  size={14}
+                  className="-rotate-90 text-[var(--muted)]"
+                />
+              </button>
+            </div>
+          </section>
         </div>
+
+        {/* Bottom destructive action */}
+        <div className="border-t border-[var(--border)] p-4">
+          <button
+            type="button"
+            onClick={() => onAction("delete")}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-red-500/20 px-3 py-2.5 text-xs font-medium text-red-500 transition-colors hover:bg-red-500/[0.06]"
+          >
+            <X size={14} />
+            Delete staff member
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+
+
+function StaffActionModal({
+  member,
+  action,
+  onClose,
+}: {
+  member: StaffMember;
+  action: "status" | "delete" | "reset-pin" | "regenerate-code";
+  onClose: () => void;
+}) {
+  const content = {
+    status: {
+      title: member.status === "Active" ? "Deactivate staff?" : "Activate staff?",
+      description:
+        member.status === "Active"
+          ? `This will suspend ${member.name}'s staff access.`
+          : `This will restore ${member.name}'s staff access.`,
+      button: member.status === "Active" ? "Deactivate account" : "Activate account",
+      destructive: false,
+      icon: ShieldCheck,
+    },
+    delete: {
+      title: "Delete staff member?",
+      description: `You are about to permanently remove ${member.name}. This action needs careful confirmation.`,
+      button: "Delete staff member",
+      destructive: true,
+      icon: X,
+    },
+    "reset-pin": {
+      title: "Reset staff PIN",
+      description: `Prepare a secure PIN reset for ${member.name}. Their existing PIN should no longer be usable after a successful reset.`,
+      button: "Continue to PIN reset",
+      destructive: false,
+      icon: KeyRound,
+    },
+    "regenerate-code": {
+      title: "Regenerate activation code",
+      description: `Create a new activation invitation for ${member.name}. The previous unused activation code should be invalidated.`,
+      button: "Generate new code",
+      destructive: false,
+      icon: RefreshCw,
+    },
+  }[action];
+
+  const Icon = content.icon;
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 px-4 backdrop-blur-[3px]"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[420px] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${content.destructive
+            ? "bg-red-500/10 text-red-500"
+            : "bg-[var(--accent-soft)] text-[var(--accent)]"
+            }`}>
+            <Icon size={19} />
+          </div>
+          <button onClick={onClose} className="app-icon-button h-9 w-9">
+            <X size={16} />
+          </button>
+        </div>
+
+        <h2 className="mt-5 text-lg font-semibold text-[var(--ink)]">
+          {content.title}
+        </h2>
+
+        <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
+          {content.description}
+        </p>
+
+        <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+          <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">
+            Selected staff member
+          </p>
+          <p className="mt-1 text-sm font-medium text-[var(--ink)]">
+            {member.name}
+          </p>
+          <p className="mt-1 text-xs text-[var(--muted)]">
+            {member.role} · {member.email || "Staff ID not assigned"}
+          </p>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-[var(--border)] p-3">
+          <p className="text-xs font-medium text-[var(--ink)]">
+            Backend connection pending
+          </p>
+          <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
+            This action is designed in the interface. It will become available
+            when the corresponding secure API is connected.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="app-button app-button-secondary mt-5 h-10 w-full text-xs"
+        >
+          Close
+        </button>
       </div>
     </div>
   );
