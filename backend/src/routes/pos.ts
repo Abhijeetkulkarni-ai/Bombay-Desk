@@ -230,6 +230,32 @@ async function getAuthenticatedUserFromToken(token: string) {
 /* ============================================================================
  * RESTAURANT RESOLVER
  * ========================================================================== */
+type PosRole =
+  | "owner"
+  | "manager"
+  | "cashier"
+  | "kitchen"
+  | "waiter"
+  | "inventory";
+
+class PosAuthorizationError extends Error {
+  statusCode: number;
+
+  constructor(statusCode: number, message: string) {
+    super(message);
+    this.name = "PosAuthorizationError";
+    this.statusCode = statusCode;
+  }
+}
+
+function requirePosRole(role: string, allowedRoles: readonly PosRole[]) {
+  if (!allowedRoles.includes(role as PosRole)) {
+    throw new PosAuthorizationError(
+      403,
+      "You do not have permission to perform this action.",
+    );
+  }
+}
 
 async function getUserRestaurant(userId: string) {
   const supabase = getSupabase();
@@ -238,11 +264,13 @@ async function getUserRestaurant(userId: string) {
     .from("restaurant_members")
     .select(
       `
-        restaurant_id,
-        role
-      `,
+      restaurant_id,
+      role,
+      is_active
+    `,
     )
     .eq("user_id", userId)
+    .eq("is_active", true)
     .order("id", {
       ascending: true,
     })
@@ -254,18 +282,20 @@ async function getUserRestaurant(userId: string) {
   }
 
   if (!membership) {
-    throw new Error("No restaurant is connected to this account.");
+    throw new Error("Your restaurant membership is inactive or unavailable.");
   }
 
   const { data: restaurant, error: restaurantError } = await supabase
     .from("restaurants")
     .select(
       `
-        id,
-        name
-      `,
+      id,
+      name,
+      is_active
+    `,
     )
     .eq("id", membership.restaurant_id)
+    .eq("is_active", true)
     .maybeSingle();
 
   if (restaurantError) {
@@ -273,13 +303,86 @@ async function getUserRestaurant(userId: string) {
   }
 
   if (!restaurant) {
-    throw new Error("Restaurant not found.");
+    throw new Error("Restaurant is inactive or unavailable.");
+  }
+
+  const role = String(membership.role);
+
+  if (role !== "owner") {
+    const { data: credential, error: credentialError } = await supabase
+      .from("staff_credentials")
+      .select("user_id, is_active")
+      .eq("user_id", userId)
+      .eq("restaurant_id", membership.restaurant_id)
+      .maybeSingle();
+
+    if (credentialError) {
+      throw new Error(
+        `Staff credential lookup failed: ${credentialError.message}`,
+      );
+    }
+
+    if (!credential || credential.is_active !== true) {
+      throw new Error("Your staff account is inactive or unavailable.");
+    }
   }
 
   return {
     restaurant,
-    role: membership.role,
+    role,
   };
+}
+
+async function verifyUserBranchAccess(
+  userId: string,
+  restaurantId: string,
+  branchId: string,
+) {
+  if (!branchId?.trim()) {
+    throw new Error("Branch is required.");
+  }
+
+  const supabase = getSupabase();
+
+  const { data: membership, error: membershipError } = await supabase
+    .from("branch_members")
+    .select("branch_id")
+    .eq("user_id", userId)
+    .eq("restaurant_id", restaurantId)
+    .eq("branch_id", branchId)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (membershipError) {
+    throw new Error(
+      `Branch membership lookup failed: ${membershipError.message}`,
+    );
+  }
+
+  if (!membership) {
+    throw new PosAuthorizationError(
+      403,
+      "You are not assigned to this branch.",
+    );
+  }
+
+  const { data: branch, error: branchError } = await supabase
+    .from("branches")
+    .select("id, restaurant_id, is_active")
+    .eq("id", branchId)
+    .eq("restaurant_id", restaurantId)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (branchError) {
+    throw new Error(`Branch lookup failed: ${branchError.message}`);
+  }
+
+  if (!branch) {
+    throw new PosAuthorizationError(403, "Branch is inactive or unavailable.");
+  }
+
+  return branch;
 }
 
 /* ============================================================================
@@ -1204,7 +1307,9 @@ export async function posRoutes(app: FastifyInstance) {
     try {
       const { user } = await getAuthenticatedUser(request);
 
-      const { restaurant } = await getUserRestaurant(user.id);
+      const { restaurant, role } = await getUserRestaurant(user.id);
+
+      requirePosRole(role, ["owner", "manager", "cashier", "waiter"]);
 
       const supabase = getSupabase();
 
@@ -1225,6 +1330,8 @@ export async function posRoutes(app: FastifyInstance) {
       if (!body.branch_id) {
         return errorResponse(reply, 400, "Branch is required.");
       }
+
+      await verifyUserBranchAccess(user.id, restaurant.id, body.branch_id);
 
       const orderType = body.order_type;
 
@@ -1735,7 +1842,7 @@ export async function posRoutes(app: FastifyInstance) {
 
       return errorResponse(
         reply,
-        500,
+        error instanceof PosAuthorizationError ? error.statusCode : 500,
         error?.message ?? "Unable to create order.",
         error,
       );

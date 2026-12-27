@@ -3,26 +3,41 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Delete,
-  Store,
   ShieldCheck,
 } from "lucide-react";
+
 import BombayDeskLogo from "@/components/brand/bombay-desk-logoi";
+import { loginStaff } from "@/lib/api/staff";
+import { createClient } from "@/lib/supabase/client";
 
 const STAFF_ID_KEY = "bombay-desk-staff-id";
 
+const ROLE_DESTINATIONS: Record<string, string> = {
+  manager: "/dashboard",
+  cashier: "/pos",
+  kitchen: "/kitchen",
+  waiter: "/orders",
+  inventory: "/inventory",
+};
+
 export default function StaffLoginPage() {
+  const router = useRouter();
+
   const [step, setStep] = useState<"staff-id" | "pin">("staff-id");
   const [staffId, setStaffId] = useState("");
   const [remember, setRemember] = useState(false);
   const [pin, setPin] = useState("");
   const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STAFF_ID_KEY);
+
       if (saved) {
         setStaffId(saved);
         setRemember(true);
@@ -50,10 +65,13 @@ export default function StaffLoginPage() {
     } catch {}
 
     setStaffId(id);
+    setPin("");
     setStep("pin");
   }
 
   function enterDigit(value: string) {
+    if (submitting) return;
+
     setMessage("");
     setPin((current) =>
       current.length < 6 ? current + value : current
@@ -61,16 +79,65 @@ export default function StaffLoginPage() {
   }
 
   function goBack() {
+    if (submitting) return;
+
     setStep("staff-id");
     setPin("");
     setMessage("");
   }
 
-  function unlock() {
-    if (pin.length !== 6) return;
+  async function unlock() {
+    if (pin.length !== 6 || submitting) return;
 
-    // UI-only phase. Authentication will be connected in the next phase.
-    setMessage("Staff authentication will be connected in the next phase.");
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      const result = await loginStaff({
+        staffId: staffId.trim(),
+        pin,
+      });
+
+      if (!result.tokenHash || !result.staff?.role) {
+        throw new Error("Invalid staff authentication response.");
+      }
+
+      const supabase = createClient();
+
+      const { error } = await supabase.auth.verifyOtp({
+        token_hash: result.tokenHash,
+        type: "magiclink",
+      });
+
+      if (error) {
+        throw new Error(
+          "Your PIN was verified, but your session could not be created. Please try again."
+        );
+      }
+
+      const destination =
+        ROLE_DESTINATIONS[result.staff.role];
+
+      if (!destination) {
+        await supabase.auth.signOut();
+        throw new Error(
+          "Your staff role does not have a configured workspace."
+        );
+      }
+
+      router.replace(destination);
+      router.refresh();
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to sign in. Please try again."
+      );
+
+      setPin("");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -89,8 +156,7 @@ export default function StaffLoginPage() {
 
         {/* Brand */}
         <header className="mb-10 text-center">
-         <BombayDeskLogo 
-         showSubtitle={false}/>
+          <BombayDeskLogo showSubtitle={false} />
         </header>
 
         {/* Staff ID step */}
@@ -165,7 +231,8 @@ export default function StaffLoginPage() {
               <button
                 type="button"
                 onClick={goBack}
-                className="mt-2 inline-flex items-center gap-1 text-xs text-white/60 hover:text-white"
+                disabled={submitting}
+                className="mt-2 inline-flex items-center gap-1 text-xs text-white/60 hover:text-white disabled:opacity-40"
               >
                 <ArrowLeft size={13} />
                 Change Staff ID
@@ -201,6 +268,7 @@ export default function StaffLoginPage() {
                   <button
                     key={key}
                     type="button"
+                    disabled={submitting}
                     onClick={() => {
                       if (key === "C") {
                         setPin("");
@@ -212,7 +280,7 @@ export default function StaffLoginPage() {
                         enterDigit(key);
                       }
                     }}
-                    className="flex h-[68px] items-center justify-center rounded-full border border-white/25 bg-white/[0.09] text-2xl font-semibold text-white backdrop-blur-md transition hover:bg-white/20 active:scale-95 sm:h-[76px]"
+                    className="flex h-[68px] items-center justify-center rounded-full border border-white/25 bg-white/[0.09] text-2xl font-semibold text-white backdrop-blur-md transition hover:bg-white/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:h-[76px]"
                   >
                     {key === "DEL" ? (
                       <Delete size={23} />
@@ -223,7 +291,7 @@ export default function StaffLoginPage() {
             </div>
 
             {message && (
-              <p role="status" className="mt-5 text-sm text-white/80">
+              <p role="alert" className="mt-5 text-sm text-red-300">
                 {message}
               </p>
             )}
@@ -231,10 +299,10 @@ export default function StaffLoginPage() {
             <button
               type="button"
               onClick={unlock}
-              disabled={pin.length !== 6}
+              disabled={pin.length !== 6 || submitting}
               className="mt-8 flex min-h-[52px] w-full items-center justify-center rounded-full bg-[var(--accent)] px-5 py-3 text-sm font-bold text-[var(--accent-foreground)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Unlock
+              {submitting ? "Unlocking..." : "Unlock"}
             </button>
           </div>
         )}

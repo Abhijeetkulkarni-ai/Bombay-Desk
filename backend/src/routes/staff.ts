@@ -45,16 +45,19 @@ interface StaffIdentityRecord {
   staff_id?: string;
 }
 
+
 interface CashierLoginRecord {
   user_id?: string;
   email?: string;
   staff_id?: string;
   restaurant_id?: string;
   branch_id?: string;
+  role?: string;
   pin_hash?: string;
   pepper_version?: number;
   locked_until?: string | null;
 }
+
 
 interface CashierLoginVerification {
   success?: boolean;
@@ -733,8 +736,12 @@ export async function staffRoutes(app: FastifyInstance) {
     },
   );
 
+
   /* ==========================================================================
-   * CASHIER LOGIN — STAFF ID + SIX-DIGIT PIN
+   * STAFF LOGIN — STAFF ID + SIX-DIGIT PIN
+   *
+   * Shared login for all restaurant employees.
+   * The authoritative role comes from restaurant_members.
    * ======================================================================== */
 
   app.post(
@@ -765,13 +772,13 @@ export async function staffRoutes(app: FastifyInstance) {
       try {
         const body = request.body as CashierLoginBody;
 
-        const cashierId = normalize(body.cashierId).toLowerCase();
+        const staffId = normalize(body.cashierId).toLowerCase();
         const pin = body.pin;
 
         if (
-          !cashierId ||
-          cashierId.length > 254 ||
-          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cashierId) ||
+          !staffId ||
+          staffId.length > 254 ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(staffId) ||
           !/^\d{6}$/.test(pin)
         ) {
           throw new StaffHttpError(401, "Invalid Staff ID or PIN.");
@@ -786,44 +793,51 @@ export async function staffRoutes(app: FastifyInstance) {
           !Number.isInteger(pepperVersion) ||
           pepperVersion !== 1
         ) {
-          request.log.error("Cashier login pepper configuration is invalid.");
+          request.log.error("Staff login pepper configuration is invalid.");
 
           throw new StaffHttpError(
             503,
-            "Cashier login is temporarily unavailable.",
+            "Staff login is temporarily unavailable.",
           );
         }
+
+        /* ------------------------------------------------------------
+         * 1. RATE LIMITING
+         * ---------------------------------------------------------- */
 
         const ipKey = createHash("sha256")
           .update(request.ip, "utf8")
           .digest("hex");
 
-        const cashierKey = createHash("sha256")
-          .update(cashierId, "utf8")
+        const staffKey = createHash("sha256")
+          .update(staffId, "utf8")
           .digest("hex");
 
         await enforceDeviceRateLimit(
-          `staff:cashier-login:ip:${ipKey}`,
+          `staff:login:ip:${ipKey}`,
           20,
           900,
         );
 
         await enforceDeviceRateLimit(
-          `staff:cashier-login:id:${cashierKey}`,
+          `staff:login:id:${staffKey}`,
           5,
           900,
         );
 
         const supabase = getSupabase();
 
-        const { data: credentials, error: lookupError } = await supabase.rpc(
-          "get_cashier_pin_login_v1",
-          {
-            // The SQL function must resolve this value through
-            // staff_identities.staff_id, not only auth.users.email.
-            p_email: cashierId,
-          },
-        );
+        /* ------------------------------------------------------------
+         * 2. LOOK UP STAFF IDENTITY AND PIN CREDENTIALS
+         *
+         * SQL resolves Staff ID using staff_identities.staff_id.
+         * It must also return the authoritative restaurant_members.role.
+         * ---------------------------------------------------------- */
+
+        const { data: credentials, error: lookupError } =
+          await supabase.rpc("get_cashier_pin_login_v1", {
+            p_email: staffId,
+          });
 
         if (lookupError) {
           request.log.error(
@@ -831,7 +845,7 @@ export async function staffRoutes(app: FastifyInstance) {
               code: lookupError.code,
               message: lookupError.message,
             },
-            "Cashier login credential lookup failed.",
+            "Staff login credential lookup failed.",
           );
 
           throw new StaffHttpError(
@@ -845,12 +859,49 @@ export async function staffRoutes(app: FastifyInstance) {
         if (
           !record?.user_id ||
           !record.email ||
+          !record.staff_id ||
           !record.pin_hash ||
           !record.restaurant_id ||
-          !record.branch_id
+          !record.branch_id ||
+          !record.role
         ) {
           throw new StaffHttpError(401, "Invalid Staff ID or PIN.");
         }
+
+        /* ------------------------------------------------------------
+         * 3. VALIDATE AUTHORITATIVE STAFF ROLE
+         * ---------------------------------------------------------- */
+
+        const allowedRoles = [
+          "manager",
+          "cashier",
+          "kitchen",
+          "waiter",
+          "inventory",
+        ] as const;
+
+        if (
+          !allowedRoles.includes(
+            record.role as (typeof allowedRoles)[number],
+          )
+        ) {
+          request.log.warn(
+            {
+              userId: record.user_id,
+              role: record.role,
+            },
+            "Staff login rejected because the role is unsupported.",
+          );
+
+          throw new StaffHttpError(
+            403,
+            "Your account does not have an eligible staff role.",
+          );
+        }
+
+        /* ------------------------------------------------------------
+         * 4. CHECK PEPPER VERSION AND ACCOUNT LOCK
+         * ---------------------------------------------------------- */
 
         if (
           record.pepper_version !== pepperVersion ||
@@ -860,6 +911,10 @@ export async function staffRoutes(app: FastifyInstance) {
           throw new StaffHttpError(401, "Invalid Staff ID or PIN.");
         }
 
+        /* ------------------------------------------------------------
+         * 5. VERIFY PIN
+         * ---------------------------------------------------------- */
+
         const pinMaterial = createHmac("sha256", pepper)
           .update(pin, "utf8")
           .digest("hex");
@@ -867,10 +922,20 @@ export async function staffRoutes(app: FastifyInstance) {
         let pinValid = false;
 
         try {
-          pinValid = await argon2.verify(record.pin_hash, pinMaterial);
+          pinValid = await argon2.verify(
+            record.pin_hash,
+            pinMaterial,
+          );
         } catch {
           pinValid = false;
         }
+
+        /* ------------------------------------------------------------
+         * 6. COMPLETE DATABASE AUTHENTICATION
+         *
+         * SQL rechecks the credential snapshot and active memberships.
+         * It also updates failed attempts and account lock state.
+         * ---------------------------------------------------------- */
 
         const { data: verification, error: verificationError } =
           await supabase.rpc("complete_cashier_pin_login_v1", {
@@ -885,7 +950,7 @@ export async function staffRoutes(app: FastifyInstance) {
               code: verificationError.code,
               message: verificationError.message,
             },
-            "Cashier PIN verification database operation failed.",
+            "Staff PIN verification database operation failed.",
           );
 
           throw new StaffHttpError(
@@ -909,7 +974,7 @@ export async function staffRoutes(app: FastifyInstance) {
         }
 
         /* ------------------------------------------------------------
-         * CREATE ONE-TIME SUPABASE MAGIC-LINK TOKEN
+         * 7. GENERATE ONE-TIME SUPABASE SESSION TOKEN
          * ---------------------------------------------------------- */
 
         const { data: linkData, error: linkError } =
@@ -925,7 +990,7 @@ export async function staffRoutes(app: FastifyInstance) {
             {
               message: linkError?.message ?? "Missing magic-link token.",
             },
-            "Cashier Supabase session token generation failed.",
+            "Staff Supabase session token generation failed.",
           );
 
           throw new StaffHttpError(
@@ -934,13 +999,17 @@ export async function staffRoutes(app: FastifyInstance) {
           );
         }
 
+        /* ------------------------------------------------------------
+         * 8. RETURN GENERIC STAFF AUTHENTICATION RESPONSE
+         * ---------------------------------------------------------- */
+
         return reply.code(200).send({
           success: true,
           tokenHash,
-          cashier: {
+          staff: {
             userId: record.user_id,
-            staffId: record.staff_id ?? cashierId,
-            cashierId: record.staff_id ?? cashierId,
+            staffId: record.staff_id,
+            role: record.role,
             restaurantId: record.restaurant_id,
             branchId: record.branch_id,
           },
@@ -957,7 +1026,7 @@ export async function staffRoutes(app: FastifyInstance) {
           {
             error: error instanceof Error ? error.message : "Unknown error",
           },
-          "Cashier login failed.",
+          "Staff login failed.",
         );
 
         return reply.code(500).send({
@@ -967,6 +1036,7 @@ export async function staffRoutes(app: FastifyInstance) {
       }
     },
   );
+
 
   /* ==========================================================================
    * CASHIER PIN ACTIVATION — PUBLIC, ONE-TIME CODE

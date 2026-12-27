@@ -85,10 +85,10 @@ export async function authRoutes(
       }
 
       /* -------------------------------------------------------------------- */
-      /* 2. Load profile and membership concurrently                         */
+      /* 2. Load profile and memberships                                     */
       /* -------------------------------------------------------------------- */
 
-      const [profileResult, membershipResult] =
+      const [profileResult, membershipsResult] =
         await Promise.all([
           supabaseAdmin
             .from("profiles")
@@ -103,22 +103,15 @@ export async function authRoutes(
               restaurant_id,
               user_id,
               role,
-              is_active
+              is_active,
+              created_at
             `)
             .eq("user_id", user.id)
-            .eq("is_active", true)
             .order("created_at", {
               ascending: true,
-            })
-            .limit(1)
-            .maybeSingle(),
+            }),
         ]);
 
-      /*
-       * Profile is optional for workspace resolution.
-       * A profile lookup failure must not prevent an authenticated
-       * user with a valid restaurant membership from loading the POS.
-       */
       let profile = profileResult.data ?? null;
 
       if (profileResult.error) {
@@ -130,10 +123,10 @@ export async function authRoutes(
         profile = null;
       }
 
-      if (membershipResult.error) {
+      if (membershipsResult.error) {
         request.log.error(
-          membershipResult.error,
-          "Failed to load restaurant membership",
+          membershipsResult.error,
+          "Failed to load restaurant memberships",
         );
 
         return reply.code(500).send({
@@ -142,13 +135,13 @@ export async function authRoutes(
         });
       }
 
-      const membership = membershipResult.data;
+      const memberships = membershipsResult.data ?? [];
 
       /* -------------------------------------------------------------------- */
-      /* 3. No restaurant membership                                          */
+      /* 3. No restaurant membership                                         */
       /* -------------------------------------------------------------------- */
 
-      if (!membership) {
+      if (memberships.length === 0) {
         return reply.send({
           success: true,
           data: {
@@ -168,53 +161,76 @@ export async function authRoutes(
         });
       }
 
+      const membership = memberships.find(
+        (item) => item.is_active === true,
+      );
+
+      if (!membership) {
+        return reply.code(403).send({
+          success: false,
+          message: "Your restaurant membership is inactive.",
+        });
+      }
+
       /* -------------------------------------------------------------------- */
-      /* 4. Load restaurant and branches concurrently                        */
+      /* 4. Verify employee credential status                                */
       /* -------------------------------------------------------------------- */
 
-      const [restaurantResult, branchesResult] =
-        await Promise.all([
-          supabaseAdmin
-            .from("restaurants")
-            .select(`
-              id,
-              name,
-              slug,
-              phone,
-              email,
-              address,
-              city,
-              state,
-              country,
-              currency,
-              timezone,
-              logo_url,
-              is_active
-            `)
-            .eq("id", membership.restaurant_id)
-            .eq("is_active", true)
-            .maybeSingle(),
+      const role = membership.role as string;
 
-          supabaseAdmin
-            .from("branches")
-            .select(`
-              id,
-              restaurant_id,
-              name,
-              code,
-              phone,
-              address,
-              city,
-              state,
-              pincode,
-              is_active
-            `)
+      if (role !== "owner") {
+        const { data: credential, error: credentialError } =
+          await supabaseAdmin
+            .from("staff_credentials")
+            .select("user_id, is_active")
+            .eq("user_id", user.id)
             .eq("restaurant_id", membership.restaurant_id)
-            .eq("is_active", true)
-            .order("created_at", {
-              ascending: true,
-            }),
-        ]);
+            .maybeSingle();
+
+        if (credentialError) {
+          request.log.error(
+            credentialError,
+            "Failed to verify staff credential",
+          );
+
+          return reply.code(500).send({
+            success: false,
+            message: "Unable to verify staff access.",
+          });
+        }
+
+        if (!credential || credential.is_active !== true) {
+          return reply.code(403).send({
+            success: false,
+            message: "Your staff access has been deactivated.",
+          });
+        }
+      }
+
+      /* -------------------------------------------------------------------- */
+      /* 5. Load restaurant                                                  */
+      /* -------------------------------------------------------------------- */
+
+      const restaurantResult = await supabaseAdmin
+        .from("restaurants")
+        .select(`
+          id,
+          name,
+          slug,
+          phone,
+          email,
+          address,
+          city,
+          state,
+          country,
+          currency,
+          timezone,
+          logo_url,
+          is_active
+        `)
+        .eq("id", membership.restaurant_id)
+        .eq("is_active", true)
+        .maybeSingle();
 
       if (restaurantResult.error) {
         request.log.error(
@@ -229,16 +245,81 @@ export async function authRoutes(
       }
 
       if (!restaurantResult.data) {
-        return reply.code(404).send({
+        return reply.code(403).send({
           success: false,
-          message: "Your active restaurant could not be found.",
+          message: "Your restaurant is inactive or unavailable.",
         });
       }
+
+      const restaurant = restaurantResult.data;
+
+      /* -------------------------------------------------------------------- */
+      /* 6. Load only the user's active branch memberships                   */
+      /* -------------------------------------------------------------------- */
+
+      const branchMembershipResult = await supabaseAdmin
+        .from("branch_members")
+        .select("branch_id")
+        .eq("user_id", user.id)
+        .eq("restaurant_id", membership.restaurant_id)
+        .eq("is_active", true);
+
+      if (branchMembershipResult.error) {
+        request.log.error(
+          branchMembershipResult.error,
+          "Failed to load branch memberships",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to load assigned branches.",
+        });
+      }
+
+      const assignedBranchIds = [
+        ...new Set(
+          (branchMembershipResult.data ?? []).map(
+            (item) => item.branch_id,
+          ),
+        ),
+      ];
+
+      if (assignedBranchIds.length === 0) {
+        return reply.code(403).send({
+          success: false,
+          message: "You are not assigned to an active branch.",
+        });
+      }
+
+      /* -------------------------------------------------------------------- */
+      /* 7. Load assigned branches that are still active                     */
+      /* -------------------------------------------------------------------- */
+
+      const branchesResult = await supabaseAdmin
+        .from("branches")
+        .select(`
+          id,
+          restaurant_id,
+          name,
+          code,
+          phone,
+          address,
+          city,
+          state,
+          pincode,
+          is_active
+        `)
+        .eq("restaurant_id", membership.restaurant_id)
+        .eq("is_active", true)
+        .in("id", assignedBranchIds)
+        .order("created_at", {
+          ascending: true,
+        });
 
       if (branchesResult.error) {
         request.log.error(
           branchesResult.error,
-          "Failed to load branches",
+          "Failed to load assigned branches",
         );
 
         return reply.code(500).send({
@@ -247,33 +328,44 @@ export async function authRoutes(
         });
       }
 
-      const restaurant = restaurantResult.data;
       const activeBranches = branchesResult.data ?? [];
 
-      /* -------------------------------------------------------------------- */
-      /* 5. Resolve active branch                                             */
-      /* -------------------------------------------------------------------- */
+      if (activeBranches.length === 0) {
+        return reply.code(403).send({
+          success: false,
+          message: "You have no active assigned branches.",
+        });
+      }
 
-      let activeBranch = activeBranches[0] ?? null;
+      /* -------------------------------------------------------------------- */
+      /* 8. Resolve active branch                                            */
+      /* -------------------------------------------------------------------- */
 
       const requestedBranchId =
         request.headers["x-branch-id"];
 
+      let activeBranch = activeBranches[0];
+
       if (
         typeof requestedBranchId === "string" &&
-        requestedBranchId
+        requestedBranchId.trim()
       ) {
         const requestedBranch = activeBranches.find(
           (branch) => branch.id === requestedBranchId,
         );
 
-        if (requestedBranch) {
-          activeBranch = requestedBranch;
+        if (!requestedBranch) {
+          return reply.code(403).send({
+            success: false,
+            message: "You are not assigned to the requested branch.",
+          });
         }
+
+        activeBranch = requestedBranch;
       }
 
       /* -------------------------------------------------------------------- */
-      /* 6. Response                                                          */
+      /* 9. Response                                                         */
       /* -------------------------------------------------------------------- */
 
       return reply.send({
