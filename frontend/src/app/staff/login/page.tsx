@@ -42,7 +42,7 @@ export default function StaffLoginPage() {
         setStaffId(saved);
         setRemember(true);
       }
-    } catch {}
+    } catch { }
   }, []);
 
   function continueToPin(event: FormEvent<HTMLFormElement>) {
@@ -62,7 +62,7 @@ export default function StaffLoginPage() {
       } else {
         localStorage.removeItem(STAFF_ID_KEY);
       }
-    } catch {}
+    } catch { }
 
     setStaffId(id);
     setPin("");
@@ -252,18 +252,17 @@ export default function StaffLoginPage() {
               {Array.from({ length: 6 }).map((_, index) => (
                 <span
                   key={index}
-                  className={`h-3.5 w-3.5 rounded-full border transition ${
-                    pin.length > index
+                  className={`h-3.5 w-3.5 rounded-full border transition ${pin.length > index
                       ? "border-[var(--accent)] bg-[var(--accent)]"
                       : "border-white/60 bg-white/10"
-                  }`}
+                    }`}
                 />
               ))}
             </div>
 
             {/* Numeric keypad */}
             <div className="mx-auto grid max-w-[410px] grid-cols-3 gap-3 sm:gap-4">
-              {["1","2","3","4","5","6","7","8","9","C","0","DEL"].map(
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "DEL"].map(
                 (key) => (
                   <button
                     key={key}
@@ -304,6 +303,12 @@ export default function StaffLoginPage() {
             >
               {submitting ? "Unlocking..." : "Unlock"}
             </button>
+            <Link
+              href="/staff/reset-pin"
+              className="mt-5 inline-block text-sm font-medium text-white/70 underline underline-offset-4 transition hover:text-white"
+            >
+              Forgot your PIN?
+            </Link>
           </div>
         )}
 

@@ -58,12 +58,21 @@ interface CashierLoginRecord {
   locked_until?: string | null;
 }
 
-
+interface StaffLifecycleRpcResult {
+  success?: boolean;
+  message?: string;
+  expires_at?: string;
+}
 interface CashierLoginVerification {
   success?: boolean;
   locked?: boolean;
   branch_id?: string;
   restaurant_id?: string;
+}
+
+interface RedeemStaffPinResetBody {
+  resetCode: string;
+  pin: string;
 }
 
 class StaffHttpError extends Error {
@@ -335,6 +344,64 @@ async function enforceDeviceRateLimit(
       "Device authentication service is temporarily unavailable.",
     );
   }
+}
+
+
+
+
+async function executeStaffLifecycleRpc(
+  request: FastifyRequest,
+  actorId: string,
+  rpcName: string,
+  args: Record<string, unknown>,
+  actionKey: string,
+  maxRequests = 20,
+): Promise<StaffLifecycleRpcResult> {
+  await enforceDeviceRateLimit(
+    `staff:lifecycle:${actionKey}:${actorId}`,
+    maxRequests,
+    3600,
+  );
+
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc(rpcName, args);
+
+  if (error) {
+    if (error.code === "42501") {
+      throw new StaffHttpError(
+        403,
+        "You do not have permission to perform this staff action.",
+      );
+    }
+
+    if (error.code === "P0001") {
+      throw new StaffHttpError(
+        409,
+        "The staff action could not be completed.",
+      );
+    }
+
+    request.log.error(
+      { rpcName, errorCode: error.code },
+      "Staff lifecycle RPC failed.",
+    );
+
+    throw new StaffHttpError(
+      500,
+      "Unable to complete the staff action.",
+    );
+  }
+
+  const result = firstRpcRow<StaffLifecycleRpcResult>(data);
+
+  if (!result?.success) {
+    throw new StaffHttpError(
+      409,
+      result?.message ?? "The staff action could not be completed.",
+    );
+  }
+
+  return result;
 }
 
 /* ============================================================================
@@ -1199,6 +1266,168 @@ export async function staffRoutes(app: FastifyInstance) {
     },
   );
 
+    /* ==========================================================================
+   * STAFF PIN RESET REDEMPTION — PUBLIC, ONE-TIME CODE
+   * ======================================================================== */
+
+  app.post(
+    "/staff/cashiers/reset-pin",
+    {
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["resetCode", "pin"],
+          properties: {
+            resetCode: {
+              type: "string",
+              minLength: 43,
+              maxLength: 43,
+              pattern: "^[A-Za-z0-9_-]{43}$",
+            },
+            pin: {
+              type: "string",
+              minLength: 6,
+              maxLength: 6,
+              pattern: "^[0-9]{6}$",
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const body = request.body as RedeemStaffPinResetBody;
+
+        const resetCode = body.resetCode.trim();
+        const pin = body.pin;
+
+        if (!/^[A-Za-z0-9_-]{43}$/.test(resetCode)) {
+          throw new StaffHttpError(400, "Invalid reset code.");
+        }
+
+        if (!/^\d{6}$/.test(pin)) {
+          throw new StaffHttpError(
+            400,
+            "PIN must contain exactly six digits.",
+          );
+        }
+
+        const pepper = env.staffPinPepperV1;
+        const pepperVersion = env.staffPinPepperVersion;
+
+        if (
+          !pepper ||
+          pepper.length < 32 ||
+          !Number.isInteger(pepperVersion) ||
+          pepperVersion !== 1
+        ) {
+          request.log.error("Staff PIN reset pepper configuration is invalid.");
+
+          throw new StaffHttpError(
+            503,
+            "PIN reset is temporarily unavailable.",
+          );
+        }
+
+        const ipKey = createHash("sha256")
+          .update(request.ip, "utf8")
+          .digest("hex");
+
+        const codeKey = createHash("sha256")
+          .update(resetCode, "utf8")
+          .digest("hex");
+
+        await enforceDeviceRateLimit(
+          `staff:pin-reset:ip:${ipKey}`,
+          10,
+          900,
+        );
+
+        await enforceDeviceRateLimit(
+          `staff:pin-reset:code:${codeKey}`,
+          5,
+          900,
+        );
+
+        const tokenHash = hashSecret(resetCode);
+
+        const pinMaterial = createHmac("sha256", pepper)
+          .update(pin, "utf8")
+          .digest("hex");
+
+        const pinHash = await argon2.hash(pinMaterial, {
+          type: argon2.argon2id,
+          memoryCost: 19456,
+          timeCost: 2,
+          parallelism: 1,
+          hashLength: 32,
+        });
+
+        const supabase = getSupabase();
+
+        const { data, error } = await supabase.rpc(
+          "redeem_staff_pin_reset_v1",
+          {
+            p_token_hash: tokenHash,
+            p_pin_hash: pinHash,
+            p_pepper_version: pepperVersion,
+          },
+        );
+
+        if (error) {
+          request.log.error(
+            {
+              code: error.code,
+              message: error.message,
+            },
+            "Staff PIN reset redemption database operation failed.",
+          );
+
+          throw new StaffHttpError(
+            500,
+            "PIN reset failed. Please try again.",
+          );
+        }
+
+        const result = firstRpcRow<{
+          success?: boolean;
+          message?: string;
+        }>(data);
+
+        if (!result?.success) {
+          throw new StaffHttpError(
+            400,
+            result?.message || "Reset code is invalid or expired.",
+          );
+        }
+
+        return reply.code(200).send({
+          success: true,
+          message: "PIN reset successfully. You can now sign in.",
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          {
+            error: error instanceof Error ? error.message : "Unknown error",
+          },
+          "Staff PIN reset redemption failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "PIN reset failed. Please try again.",
+        });
+      }
+    },
+  );
   /* ==========================================================================
    * DEVICE PAIRING CODE CREATION — OWNER ONLY
    * ======================================================================== */
@@ -1796,4 +2025,532 @@ export async function staffRoutes(app: FastifyInstance) {
       }
     },
   );
+
+
+  /* ==========================================================================
+   * STAFF MEMBER DEACTIVATION — OWNER ONLY
+   * ======================================================================== */
+
+  app.post(
+    "/staff/members/:userId/deactivate",
+    {
+      schema: {
+        params: {
+          type: "object",
+          additionalProperties: false,
+          required: ["userId"],
+          properties: {
+            userId: { type: "string", format: "uuid" },
+          },
+        },
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["restaurantId", "branchId"],
+          properties: {
+            restaurantId: { type: "string", format: "uuid" },
+            branchId: { type: "string", format: "uuid" },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const params = request.params as { userId: string };
+        const body = request.body as {
+          restaurantId: string;
+          branchId: string;
+        };
+
+        const userId = normalize(params.userId);
+        const restaurantId = normalize(body.restaurantId);
+        const branchId = normalize(body.branchId);
+
+        if (
+          !isUuid(userId) ||
+          !isUuid(restaurantId) ||
+          !isUuid(branchId)
+        ) {
+          throw new StaffHttpError(400, "Invalid staff or branch ID.");
+        }
+
+        const supabase = getSupabase();
+        const actor = await getAuthenticatedUser(supabase, request);
+
+        if (actor.id === userId) {
+          throw new StaffHttpError(
+            400,
+            "You cannot deactivate your own account.",
+          );
+        }
+
+        await executeStaffLifecycleRpc(
+          request,
+          actor.id,
+          "deactivate_staff_member_v1",
+          {
+            p_actor_user_id: actor.id,
+            p_restaurant_id: restaurantId,
+            p_branch_id: branchId,
+            p_target_user_id: userId,
+          },
+          "deactivate",
+        );
+
+        return reply.code(200).send({
+          success: true,
+          message: "Staff member deactivated successfully.",
+          staff: {
+            userId,
+            isActive: false,
+          },
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          { error: error instanceof Error ? error.message : "Unknown error" },
+          "Staff deactivation endpoint failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to deactivate staff member.",
+        });
+      }
+    },
+  );
+
+
+  /* ==========================================================================
+   * STAFF MEMBER REACTIVATION — OWNER ONLY
+   * ======================================================================== */
+
+  app.post(
+    "/staff/members/:userId/reactivate",
+    {
+      schema: {
+        params: {
+          type: "object",
+          additionalProperties: false,
+          required: ["userId"],
+          properties: {
+            userId: { type: "string", format: "uuid" },
+          },
+        },
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["restaurantId", "branchId"],
+          properties: {
+            restaurantId: { type: "string", format: "uuid" },
+            branchId: { type: "string", format: "uuid" },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const params = request.params as { userId: string };
+        const body = request.body as {
+          restaurantId: string;
+          branchId: string;
+        };
+
+        const userId = normalize(params.userId);
+        const restaurantId = normalize(body.restaurantId);
+        const branchId = normalize(body.branchId);
+
+        if (
+          !isUuid(userId) ||
+          !isUuid(restaurantId) ||
+          !isUuid(branchId)
+        ) {
+          throw new StaffHttpError(400, "Invalid staff or branch ID.");
+        }
+
+        const supabase = getSupabase();
+        const actor = await getAuthenticatedUser(supabase, request);
+
+        if (actor.id === userId) {
+          throw new StaffHttpError(
+            400,
+            "You cannot reactivate your own account.",
+          );
+        }
+
+        await executeStaffLifecycleRpc(
+          request,
+          actor.id,
+          "reactivate_staff_member_v1",
+          {
+            p_actor_user_id: actor.id,
+            p_restaurant_id: restaurantId,
+            p_branch_id: branchId,
+            p_target_user_id: userId,
+          },
+          "reactivate",
+        );
+
+        return reply.code(200).send({
+          success: true,
+          message: "Staff member reactivated successfully.",
+          staff: {
+            userId,
+            isActive: true,
+          },
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          { error: error instanceof Error ? error.message : "Unknown error" },
+          "Staff reactivation endpoint failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to reactivate staff member.",
+        });
+      }
+    },
+  );
+
+
+  /* ==========================================================================
+   * STAFF MEMBER RESTAURANT-LEVEL REVOCATION — OWNER ONLY
+   * ======================================================================== */
+
+  app.post(
+    "/staff/members/:userId/revoke",
+    {
+      schema: {
+        params: {
+          type: "object",
+          additionalProperties: false,
+          required: ["userId"],
+          properties: {
+            userId: { type: "string", format: "uuid" },
+          },
+        },
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["restaurantId"],
+          properties: {
+            restaurantId: { type: "string", format: "uuid" },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const params = request.params as { userId: string };
+        const body = request.body as { restaurantId: string };
+
+        const userId = normalize(params.userId);
+        const restaurantId = normalize(body.restaurantId);
+
+        if (!isUuid(userId) || !isUuid(restaurantId)) {
+          throw new StaffHttpError(400, "Invalid staff or restaurant ID.");
+        }
+
+        const supabase = getSupabase();
+        const actor = await getAuthenticatedUser(supabase, request);
+
+        if (actor.id === userId) {
+          throw new StaffHttpError(
+            400,
+            "You cannot revoke your own account.",
+          );
+        }
+
+        await executeStaffLifecycleRpc(
+          request,
+          actor.id,
+          "revoke_staff_member_v1",
+          {
+            p_actor_user_id: actor.id,
+            p_restaurant_id: restaurantId,
+            p_target_user_id: userId,
+          },
+          "revoke",
+        );
+
+        return reply.code(200).send({
+          success: true,
+          message: "Staff access revoked successfully.",
+          staff: {
+            userId,
+            isActive: false,
+            revoked: true,
+          },
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          { error: error instanceof Error ? error.message : "Unknown error" },
+          "Staff revocation endpoint failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to revoke staff access.",
+        });
+      }
+    },
+  );
+
+
+  /* ==========================================================================
+   * STAFF PIN RESET CODE GENERATION — OWNER ONLY
+   * ======================================================================== */
+
+  app.post(
+    "/staff/members/:userId/reset-pin",
+    {
+      schema: {
+        params: {
+          type: "object",
+          additionalProperties: false,
+          required: ["userId"],
+          properties: {
+            userId: { type: "string", format: "uuid" },
+          },
+        },
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["restaurantId", "branchId"],
+          properties: {
+            restaurantId: { type: "string", format: "uuid" },
+            branchId: { type: "string", format: "uuid" },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const params = request.params as { userId: string };
+        const body = request.body as {
+          restaurantId: string;
+          branchId: string;
+        };
+
+        const userId = normalize(params.userId);
+        const restaurantId = normalize(body.restaurantId);
+        const branchId = normalize(body.branchId);
+
+        if (
+          !isUuid(userId) ||
+          !isUuid(restaurantId) ||
+          !isUuid(branchId)
+        ) {
+          throw new StaffHttpError(400, "Invalid staff or branch ID.");
+        }
+
+        const supabase = getSupabase();
+        const actor = await getAuthenticatedUser(supabase, request);
+
+        if (actor.id === userId) {
+          throw new StaffHttpError(
+            400,
+            "You cannot issue a reset code for your own account.",
+          );
+        }
+
+        const code = generateActivationCode();
+        const tokenHash = hashSecret(code);
+
+        // Reset tokens expire after 15 minutes.
+        const expiresInMinutes = 15;
+        const expiresAt = new Date(
+          Date.now() + expiresInMinutes * 60 * 1000,
+        ).toISOString();
+
+        const result = await executeStaffLifecycleRpc(
+          request,
+          actor.id,
+          "issue_staff_security_token_v1",
+          {
+            p_actor_user_id: actor.id,
+            p_restaurant_id: restaurantId,
+            p_branch_id: branchId,
+            p_target_user_id: userId,
+            p_purpose: "reset_pin",
+            p_token_hash: tokenHash,
+            p_expires_at: expiresAt,
+          },
+          "reset-pin",
+          10,
+        );
+
+        return reply.code(201).send({
+          success: true,
+          message:
+            "PIN reset code generated. Share it securely with the staff member.",
+          activation: {
+            code,
+            expiresAt: result.expires_at ?? expiresAt,
+            expiresInMinutes,
+          },
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          { error: error instanceof Error ? error.message : "Unknown error" },
+          "Staff PIN reset endpoint failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to generate PIN reset code.",
+        });
+      }
+    },
+  );
+
+
+  /* ==========================================================================
+   * STAFF INITIAL ACTIVATION CODE REGENERATION — OWNER ONLY
+   * ======================================================================== */
+
+  app.post(
+    "/staff/members/:userId/regenerate-code",
+    {
+      schema: {
+        params: {
+          type: "object",
+          additionalProperties: false,
+          required: ["userId"],
+          properties: {
+            userId: { type: "string", format: "uuid" },
+          },
+        },
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["restaurantId", "branchId"],
+          properties: {
+            restaurantId: { type: "string", format: "uuid" },
+            branchId: { type: "string", format: "uuid" },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const params = request.params as { userId: string };
+        const body = request.body as {
+          restaurantId: string;
+          branchId: string;
+        };
+
+        const userId = normalize(params.userId);
+        const restaurantId = normalize(body.restaurantId);
+        const branchId = normalize(body.branchId);
+
+        if (
+          !isUuid(userId) ||
+          !isUuid(restaurantId) ||
+          !isUuid(branchId)
+        ) {
+          throw new StaffHttpError(400, "Invalid staff or branch ID.");
+        }
+
+        const supabase = getSupabase();
+        const actor = await getAuthenticatedUser(supabase, request);
+
+        if (actor.id === userId) {
+          throw new StaffHttpError(
+            400,
+            "You cannot regenerate your own activation code.",
+          );
+        }
+
+        const ttl = env.staffActivationTtlMinutes;
+
+        if (!Number.isInteger(ttl) || ttl < 5 || ttl > 1440) {
+          throw new StaffHttpError(
+            503,
+            "Staff activation expiry configuration is invalid.",
+          );
+        }
+
+        const code = generateActivationCode();
+        const activationCodeHash = hashActivationCode(code);
+
+        const expiresAt = new Date(
+          Date.now() + ttl * 60 * 1000,
+        ).toISOString();
+
+        const result = await executeStaffLifecycleRpc(
+          request,
+          actor.id,
+          "regenerate_staff_activation_code_v1",
+          {
+            p_actor_user_id: actor.id,
+            p_restaurant_id: restaurantId,
+            p_branch_id: branchId,
+            p_target_user_id: userId,
+            p_activation_code_hash: activationCodeHash,
+            p_expires_at: expiresAt,
+          },
+          "regenerate-code",
+          10,
+        );
+
+        return reply.code(201).send({
+          success: true,
+          message:
+            "New activation code generated. The previous unused code has been revoked.",
+          activation: {
+            code,
+            expiresAt: result.expires_at ?? expiresAt,
+            expiresInMinutes: ttl,
+          },
+        });
+      } catch (error) {
+        if (error instanceof StaffHttpError) {
+          return reply.code(error.statusCode).send({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        request.log.error(
+          { error: error instanceof Error ? error.message : "Unknown error" },
+          "Staff activation-code regeneration endpoint failed.",
+        );
+
+        return reply.code(500).send({
+          success: false,
+          message: "Unable to regenerate staff activation code.",
+        });
+      }
+    },
+  );
+
 }

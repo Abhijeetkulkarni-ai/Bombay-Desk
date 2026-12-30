@@ -403,6 +403,33 @@ export function resetStaffPin(input: {
   );
 }
 
+export async function redeemStaffPinReset(input: {
+  resetCode: string;
+  pin: string;
+}): Promise<ApiResponse> {
+  const response = await fetch(`${API_URL}/staff/cashiers/reset-pin`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(input),
+    cache: "no-store",
+  });
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok || !payload?.success) {
+    throw new Error(
+      payload?.message ??
+        payload?.error?.message ??
+        `PIN reset failed (${response.status}).`,
+    );
+  }
+
+  return payload as ApiResponse;
+}
+
 export function regenerateStaffActivationCode(input: {
   restaurantId: string;
   branchId: string;
