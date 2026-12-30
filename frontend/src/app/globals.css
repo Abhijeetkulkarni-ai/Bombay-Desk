@@ -922,6 +922,7 @@ button:disabled {
   justify-content: space-between;
   gap: var(--space-5);
   margin-bottom: var(--section-gap);
+  /* border: #ffffff 1px solid; */
 }
 .app-page-title {
   color: var(--ink);

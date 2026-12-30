@@ -54,10 +54,7 @@ import { LiveBadge, PendingBadge, Status } from "./badges";
 import { RevenueChart } from "./revenue-chart";
 import { ZReportDialog } from "./z-report-dialog";
 import { BombayDeskLogo } from "@/components/brand/bombay-desk-logoi";
-/**
- * Removes any max-width / centring that parent layout wrappers apply, so the
- * dashboard can use the whole viewport. Restores everything on unmount.
- */
+
 function useFullBleed(ref: RefObject<HTMLElement | null>, deps: unknown[]) {
   useEffect(() => {
     const start = ref.current;
@@ -469,8 +466,8 @@ export default function DashboardClient() {
         )}
 
         {/* PAGE HEADER */}
-        <section className="app-page-header">
-          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+        <section className="app-page-header ">
+          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end border-b border-color-red">
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
                 <span>Operations overview</span>
@@ -502,16 +499,8 @@ export default function DashboardClient() {
               </div>
             </div>
 
-            <div className="flex shrink-0 flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => void loadDashboard(true)}
-                disabled={refreshing}
-                className="app-button inline-flex items-center gap-2"
-              >
-                <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
-                Refresh
-              </button>
+            <div className="flex shrink-0 flex-wrap gap-4">
+
 
               <Link
                 href="/pos"
