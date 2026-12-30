@@ -793,9 +793,6 @@ function StatusBadge({
 /* Staff drawer */
 /* ---------------------------------- */
 
-
-
-
 function StaffDrawer({
   member,
   onClose,
@@ -1033,9 +1030,6 @@ function StaffDrawer({
   );
 }
 
-
-
-
 function StaffActionModal({
   member,
   action,
@@ -1143,7 +1137,6 @@ function StaffActionModal({
     </div>
   );
 }
-
 /* ---------------------------------- */
 /* Detail box */
 /* ---------------------------------- */
@@ -1174,7 +1167,6 @@ function DetailBox({
 /* ---------------------------------- */
 /* Contact row */
 /* ---------------------------------- */
-
 function ContactRow({
   icon: Icon,
   label,
@@ -1365,7 +1357,6 @@ function AddStaffModal({
 /* Activation code modal */
 /* ---------------------------------- */
 
-
 function ActivationModal({
   activation,
   onClose,
@@ -1536,7 +1527,6 @@ function ActivationModal({
     </div>
   );
 }
-
 
 /* ---------------------------------- */
 /* Field */
