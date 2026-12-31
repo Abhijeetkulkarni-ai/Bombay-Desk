@@ -25,8 +25,14 @@ import { useActiveBranch } from "@/hooks/pos/useActiveBranch";
 import {
   listStaffMembers,
   registerCashier,
+  deactivateStaffMember,
+  reactivateStaffMember,
+  revokeStaffMember,
+  resetStaffPin,
+  regenerateStaffActivationCode,
   type StaffMember as ApiStaffMember,
   type CashierRegistrationResponse,
+  type StaffSecurityCodeResponse,
 } from "@/lib/api/staff";
 
 type StaffRole =
@@ -40,6 +46,7 @@ type StaffStatus = "Active" | "Inactive";
 
 type StaffMember = {
   id: string;
+  staffId: string;
   name: string;
   role: StaffRole;
   phone: string;
@@ -95,6 +102,7 @@ function mapApiStaff(member: ApiStaffMember): StaffMember {
 
   return {
     id: member.id,
+    staffId: member.staffId,
     name: member.name,
     role: roleMap[member.role] ?? "Cashier",
     phone: member.phone ?? "",
@@ -181,6 +189,7 @@ export default function StaffPage() {
       const matchesSearch =
         !query ||
         member.name.toLowerCase().includes(query) ||
+        member.staffId.toLowerCase().includes(query) ||
         member.email.toLowerCase().includes(query) ||
         member.phone.toLowerCase().includes(query) ||
         member.role.toLowerCase().includes(query);
@@ -558,6 +567,9 @@ export default function StaffPage() {
         <StaffActionModal
           member={selectedStaff}
           action={staffAction}
+          restaurantId={restaurantId}
+          branchId={branchId ?? ""}
+          onCompleted={() => setRefreshKey((current) => current + 1)}
           onClose={() => setStaffAction(null)}
         />
       )}
@@ -685,7 +697,7 @@ function StaffRow({
             </p>
 
             <p className="mt-1 text-[10px] text-[var(--muted)]">
-              {member.id.slice(0, 8)}
+              {member.staffId}
             </p>
           </div>
         </div>
@@ -1033,40 +1045,58 @@ function StaffDrawer({
 function StaffActionModal({
   member,
   action,
+  restaurantId,
+  branchId,
+  onCompleted,
   onClose,
 }: {
   member: StaffMember;
   action: "status" | "delete" | "reset-pin" | "regenerate-code";
+  restaurantId: string;
+  branchId: string;
+  onCompleted: () => void;
   onClose: () => void;
 }) {
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [securityCode, setSecurityCode] = useState<
+    StaffSecurityCodeResponse["activation"] | null
+  >(null);
+  const [copied, setCopied] = useState<"code" | "link" | null>(null);
+
+  const isReset = action === "reset-pin";
+  const codeUrl =
+    securityCode && typeof window !== "undefined"
+      ? `${window.location.origin}${isReset ? "/staff/reset-pin" : "/staff/activate"}?code=${encodeURIComponent(securityCode.code)}`
+      : "";
+
   const content = {
     status: {
       title: member.status === "Active" ? "Deactivate staff?" : "Activate staff?",
-      description:
-        member.status === "Active"
-          ? `This will suspend ${member.name}'s staff access.`
-          : `This will restore ${member.name}'s staff access.`,
+      description: member.status === "Active"
+        ? `This will suspend ${member.name}'s staff access.`
+        : `This will restore ${member.name}'s staff access.`,
       button: member.status === "Active" ? "Deactivate account" : "Activate account",
       destructive: false,
       icon: ShieldCheck,
     },
     delete: {
-      title: "Delete staff member?",
-      description: `You are about to permanently remove ${member.name}. This action needs careful confirmation.`,
-      button: "Delete staff member",
+      title: "Revoke staff access?",
+      description: `This will revoke ${member.name}'s staff access. Their staff record will not be hard-deleted.`,
+      button: "Revoke staff access",
       destructive: true,
       icon: X,
     },
     "reset-pin": {
       title: "Reset staff PIN",
-      description: `Prepare a secure PIN reset for ${member.name}. Their existing PIN should no longer be usable after a successful reset.`,
-      button: "Continue to PIN reset",
+      description: `Generate a one-time reset code for ${member.name}. Their new PIN takes effect after they complete the reset.`,
+      button: "Generate reset code",
       destructive: false,
       icon: KeyRound,
     },
     "regenerate-code": {
       title: "Regenerate activation code",
-      description: `Create a new activation invitation for ${member.name}. The previous unused activation code should be invalidated.`,
+      description: `Create a fresh invitation for ${member.name}. The previous unused activation code will be invalidated.`,
       button: "Generate new code",
       destructive: false,
       icon: RefreshCw,
@@ -1075,68 +1105,175 @@ function StaffActionModal({
 
   const Icon = content.icon;
 
+  async function handleAction() {
+    if (submitting || !restaurantId) return;
+
+    try {
+      setSubmitting(true);
+      setError("");
+
+      if (action === "status") {
+        if (!branchId) throw new Error("Select an active branch first.");
+        if (member.status === "Active") {
+          await deactivateStaffMember({ restaurantId, branchId, userId: member.id });
+        } else {
+          await reactivateStaffMember({ restaurantId, branchId, userId: member.id });
+        }
+        onCompleted();
+        onClose();
+        return;
+      }
+
+      if (action === "delete") {
+        await revokeStaffMember({ restaurantId, userId: member.id });
+        onCompleted();
+        onClose();
+        return;
+      }
+
+      if (!branchId) throw new Error("Select an active branch first.");
+
+      const response = action === "reset-pin"
+        ? await resetStaffPin({ restaurantId, branchId, userId: member.id })
+        : await regenerateStaffActivationCode({ restaurantId, branchId, userId: member.id });
+
+      setSecurityCode(response.activation);
+      onCompleted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The staff action could not be completed.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function copyValue(value: string, type: "code" | "link") {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(type);
+      setError("");
+    } catch {
+      setCopied(null);
+      setError("Clipboard access failed. Please select and copy the value manually.");
+    }
+  }
+
+  const expiry = securityCode ? new Date(securityCode.expiresAt) : null;
+  const expiryText =
+    expiry && !Number.isNaN(expiry.getTime())
+      ? expiry.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })
+      : "Check expiry with your administrator";
+
   return (
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 px-4 backdrop-blur-[3px]"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[420px] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl"
+        className="max-h-[90vh] w-full max-w-[460px] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${content.destructive
-            ? "bg-red-500/10 text-red-500"
-            : "bg-[var(--accent-soft)] text-[var(--accent)]"
-            }`}>
-            <Icon size={19} />
+          <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${
+            content.destructive
+              ? "bg-red-500/10 text-red-500"
+              : "bg-[var(--accent-soft)] text-[var(--accent)]"
+          }`}>
+            {securityCode ? <CheckCircle2 size={19} /> : <Icon size={19} />}
           </div>
-          <button onClick={onClose} className="app-icon-button h-9 w-9">
+          <button type="button" onClick={onClose} aria-label="Close staff action" className="app-icon-button h-9 w-9">
             <X size={16} />
           </button>
         </div>
 
         <h2 className="mt-5 text-lg font-semibold text-[var(--ink)]">
-          {content.title}
+          {securityCode
+            ? (isReset ? "PIN reset code generated" : "Activation code generated")
+            : content.title}
         </h2>
 
         <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
-          {content.description}
+          {securityCode
+            ? "Share this one-time code securely with the staff member. It will expire automatically."
+            : content.description}
         </p>
 
         <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3">
-          <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">
-            Selected staff member
-          </p>
-          <p className="mt-1 text-sm font-medium text-[var(--ink)]">
-            {member.name}
-          </p>
-          <p className="mt-1 text-xs text-[var(--muted)]">
-            {member.role} · {member.email || "Staff ID not assigned"}
-          </p>
+          <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">Selected staff member</p>
+          <p className="mt-1 text-sm font-medium text-[var(--ink)]">{member.name}</p>
+          <p className="mt-1 break-all text-xs text-[var(--muted)]">{member.role} · {member.staffId}</p>
         </div>
 
-        <div className="mt-4 rounded-xl border border-[var(--border)] p-3">
-          <p className="text-xs font-medium text-[var(--ink)]">
-            Backend connection pending
-          </p>
-          <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
-            This action is designed in the interface. It will become available
-            when the corresponding secure API is connected.
-          </p>
-        </div>
+        {securityCode ? (
+          <div className="mt-4 space-y-3">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                  One-time {isReset ? "PIN reset" : "activation"} code
+                </p>
+                <button type="button" onClick={() => void copyValue(securityCode.code, "code")} className="app-button app-button-secondary h-8 gap-2 px-2.5 text-[10px]">
+                  <Copy size={12} />{copied === "code" ? "Copied" : "Copy code"}
+                </button>
+              </div>
+              <p className="mt-3 break-all font-mono text-sm font-bold tracking-wider text-[var(--ink)]">{securityCode.code}</p>
+            </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="app-button app-button-secondary mt-5 h-10 w-full text-xs"
-        >
-          Close
-        </button>
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                  {isReset ? "PIN reset link" : "Staff activation link"}
+                </p>
+                <button type="button" onClick={() => void copyValue(codeUrl, "link")} className="app-button app-button-secondary h-8 gap-2 px-2.5 text-[10px]">
+                  <Copy size={12} />{copied === "link" ? "Copied" : "Copy link"}
+                </button>
+              </div>
+              <p className="mt-3 break-all text-xs leading-5 text-[var(--ink)]">{codeUrl}</p>
+            </div>
+
+            <div className="flex items-start gap-2 text-xs text-[var(--muted)]">
+              <Clock3 size={14} className="mt-0.5 shrink-0" />
+              <span>Expires {expiryText}. Valid for {securityCode.expiresInMinutes} minutes.</span>
+            </div>
+            <p className="text-[10px] leading-5 text-[var(--muted)]">This code is shown only in this dialog. Save it before closing.</p>
+          </div>
+        ) : (
+          <>
+            {error && (
+              <p role="alert" className="mt-4 rounded-xl border border-red-500/20 bg-red-500/[0.06] p-3 text-xs text-red-500">
+                {error}
+              </p>
+            )}
+            <div className="mt-5 flex gap-2">
+              <button type="button" onClick={onClose} disabled={submitting} className="app-button app-button-secondary h-10 flex-1 text-xs">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleAction()}
+                disabled={submitting || !restaurantId || (action !== "delete" && !branchId)}
+                className={`app-button h-10 flex-1 gap-2 text-xs ${
+                  content.destructive
+                    ? "border border-red-500/20 bg-red-500 text-white hover:bg-red-600"
+                    : "app-button-primary"
+                }`}
+              >
+                {submitting
+                  ? <><RefreshCw size={13} className="animate-spin" /> Processing...</>
+                  : content.button}
+              </button>
+            </div>
+          </>
+        )}
+
+        {securityCode && (
+          <button type="button" onClick={onClose} className="app-button app-button-primary mt-5 h-10 w-full text-xs">
+            I've saved the code
+          </button>
+        )}
       </div>
     </div>
   );
 }
+
 /* ---------------------------------- */
 /* Detail box */
 /* ---------------------------------- */
