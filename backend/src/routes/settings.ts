@@ -1,4 +1,3 @@
-
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createClient } from "@supabase/supabase-js";
 import { env } from "../config/env.js";
@@ -154,9 +153,7 @@ async function authenticateRequest(request: FastifyRequest) {
 
 async function resolveRestaurant(
   request: FastifyRequest,
-  user: NonNullable<
-    Awaited<ReturnType<typeof authenticateRequest>>["user"]
-  >,
+  user: NonNullable<Awaited<ReturnType<typeof authenticateRequest>>["user"]>,
   supabase: ReturnType<typeof getSupabaseClient>,
 ) {
   const { data: membership, error: membershipError } = await supabase
@@ -238,6 +235,13 @@ export async function settingsRoutes(app: FastifyInstance) {
 
       const { admin, restaurantId, role, membership } = context;
 
+      if (role !== "owner") {
+        return reply.code(403).send({
+          success: false,
+          message: "Only the restaurant owner can access restaurant settings.",
+        });
+      }
+
       const { data: restaurant, error: restaurantError } = await admin
         .from("restaurants")
         .select(RESTAURANT_SELECT)
@@ -280,21 +284,20 @@ export async function settingsRoutes(app: FastifyInstance) {
 
       const { data: businessSettings, error: businessError } = await admin
         .from("restaurant_settings")
-        .select(`
+        .select(
+          `
           gst_enabled,
           gst_number,
           currency,
           timezone,
           settings
-        `)
+        `,
+        )
         .eq("restaurant_id", restaurantId)
         .maybeSingle();
 
       if (businessError) {
-        request.log.error(
-          businessError,
-          "Unable to load restaurant settings",
-        );
+        request.log.error(businessError, "Unable to load restaurant settings");
 
         return reply.code(500).send({
           success: false,
@@ -305,14 +308,9 @@ export async function settingsRoutes(app: FastifyInstance) {
       const business = {
         gst_enabled: businessSettings?.gst_enabled ?? false,
         gst_number: businessSettings?.gst_number ?? null,
-        currency:
-          businessSettings?.currency ??
-          restaurant.currency ??
-          "INR",
+        currency: businessSettings?.currency ?? restaurant.currency ?? "INR",
         timezone:
-          businessSettings?.timezone ??
-          restaurant.timezone ??
-          "Asia/Kolkata",
+          businessSettings?.timezone ?? restaurant.timezone ?? "Asia/Kolkata",
       };
 
       const settings = businessSettings?.settings ?? {};
@@ -366,9 +364,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       return reply.code(500).send({
         success: false,
         message:
-          error instanceof Error
-            ? error.message
-            : "Internal server error",
+          error instanceof Error ? error.message : "Internal server error",
       });
     }
   });
@@ -403,6 +399,13 @@ export async function settingsRoutes(app: FastifyInstance) {
 
       const { admin, restaurantId, role } = context;
 
+      if (role !== "owner") {
+        return reply.code(403).send({
+          success: false,
+          message: "Only the restaurant owner can update restaurant settings.",
+        });
+      }
+
       const body = (request.body ?? {}) as SettingsPayload;
 
       /* Restaurant details */
@@ -424,18 +427,15 @@ export async function settingsRoutes(app: FastifyInstance) {
       }
 
       if (restaurantPayload?.phone !== undefined) {
-        restaurantUpdates.phone =
-          restaurantPayload.phone?.trim() || null;
+        restaurantUpdates.phone = restaurantPayload.phone?.trim() || null;
       }
 
       if (restaurantPayload?.email !== undefined) {
-        restaurantUpdates.email =
-          restaurantPayload.email?.trim() || null;
+        restaurantUpdates.email = restaurantPayload.email?.trim() || null;
       }
 
       if (restaurantPayload?.website !== undefined) {
-        restaurantUpdates.website =
-          restaurantPayload.website?.trim() || null;
+        restaurantUpdates.website = restaurantPayload.website?.trim() || null;
       }
 
       if (restaurantPayload?.description !== undefined) {
@@ -444,23 +444,19 @@ export async function settingsRoutes(app: FastifyInstance) {
       }
 
       if (restaurantPayload?.address !== undefined) {
-        restaurantUpdates.address =
-          restaurantPayload.address?.trim() || null;
+        restaurantUpdates.address = restaurantPayload.address?.trim() || null;
       }
 
       if (restaurantPayload?.city !== undefined) {
-        restaurantUpdates.city =
-          restaurantPayload.city?.trim() || null;
+        restaurantUpdates.city = restaurantPayload.city?.trim() || null;
       }
 
       if (restaurantPayload?.state !== undefined) {
-        restaurantUpdates.state =
-          restaurantPayload.state?.trim() || null;
+        restaurantUpdates.state = restaurantPayload.state?.trim() || null;
       }
 
       if (restaurantPayload?.postal_code !== undefined) {
-        const postalCode =
-          restaurantPayload.postal_code?.trim() || null;
+        const postalCode = restaurantPayload.postal_code?.trim() || null;
 
         if (postalCode && !/^[0-9]{6}$/.test(postalCode)) {
           return reply.code(400).send({
@@ -473,8 +469,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       }
 
       if (restaurantPayload?.country !== undefined) {
-        restaurantUpdates.country =
-          restaurantPayload.country?.trim() || null;
+        restaurantUpdates.country = restaurantPayload.country?.trim() || null;
       }
 
       if (restaurantPayload?.currency !== undefined) {
@@ -488,19 +483,15 @@ export async function settingsRoutes(app: FastifyInstance) {
       }
 
       if (Object.keys(restaurantUpdates).length > 0) {
-        const { data: updatedRestaurant, error: restaurantError } =
-          await admin
-            .from("restaurants")
-            .update(restaurantUpdates)
-            .eq("id", restaurantId)
-            .select(RESTAURANT_SELECT)
-            .maybeSingle();
+        const { data: updatedRestaurant, error: restaurantError } = await admin
+          .from("restaurants")
+          .update(restaurantUpdates)
+          .eq("id", restaurantId)
+          .select(RESTAURANT_SELECT)
+          .maybeSingle();
 
         if (restaurantError) {
-          request.log.error(
-            restaurantError,
-            "Failed to update restaurant",
-          );
+          request.log.error(restaurantError, "Failed to update restaurant");
 
           return reply.code(500).send({
             success: false,
@@ -532,12 +523,11 @@ export async function settingsRoutes(app: FastifyInstance) {
           ? (incomingSettings.tax as Record<string, unknown>)
           : {};
 
-      const { data: currentSettings, error: currentSettingsError } =
-        await admin
-          .from("restaurant_settings")
-          .select("*")
-          .eq("restaurant_id", restaurantId)
-          .maybeSingle();
+      const { data: currentSettings, error: currentSettingsError } = await admin
+        .from("restaurant_settings")
+        .select("*")
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
 
       if (currentSettingsError) {
         request.log.error(
@@ -580,8 +570,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       }
 
       if (restaurantPayload?.currency !== undefined) {
-        upsertPayload.currency =
-          restaurantPayload.currency?.trim() || "INR";
+        upsertPayload.currency = restaurantPayload.currency?.trim() || "INR";
       }
 
       if (restaurantPayload?.timezone !== undefined) {
@@ -609,12 +598,11 @@ export async function settingsRoutes(app: FastifyInstance) {
 
       /* Reload saved data */
 
-      const { data: restaurant, error: updatedRestaurantError } =
-        await admin
-          .from("restaurants")
-          .select(RESTAURANT_SELECT)
-          .eq("id", restaurantId)
-          .maybeSingle();
+      const { data: restaurant, error: updatedRestaurantError } = await admin
+        .from("restaurants")
+        .select(RESTAURANT_SELECT)
+        .eq("id", restaurantId)
+        .maybeSingle();
 
       if (updatedRestaurantError || !restaurant) {
         request.log.error(
@@ -628,18 +616,19 @@ export async function settingsRoutes(app: FastifyInstance) {
         });
       }
 
-      const { data: savedSettings, error: savedSettingsError } =
-        await admin
-          .from("restaurant_settings")
-          .select(`
+      const { data: savedSettings, error: savedSettingsError } = await admin
+        .from("restaurant_settings")
+        .select(
+          `
             gst_enabled,
             gst_number,
             currency,
             timezone,
             settings
-          `)
-          .eq("restaurant_id", restaurantId)
-          .maybeSingle();
+          `,
+        )
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
 
       if (savedSettingsError) {
         request.log.error(
@@ -700,14 +689,9 @@ export async function settingsRoutes(app: FastifyInstance) {
         business: {
           gst_enabled: savedSettings?.gst_enabled ?? false,
           gst_number: savedSettings?.gst_number ?? null,
-          currency:
-            savedSettings?.currency ??
-            restaurant.currency ??
-            "INR",
+          currency: savedSettings?.currency ?? restaurant.currency ?? "INR",
           timezone:
-            savedSettings?.timezone ??
-            restaurant.timezone ??
-            "Asia/Kolkata",
+            savedSettings?.timezone ?? restaurant.timezone ?? "Asia/Kolkata",
         },
 
         branch: branches[0] ?? null,
@@ -735,9 +719,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       return reply.code(500).send({
         success: false,
         message:
-          error instanceof Error
-            ? error.message
-            : "Internal server error",
+          error instanceof Error ? error.message : "Internal server error",
       });
     }
   });
@@ -746,10 +728,7 @@ export async function settingsRoutes(app: FastifyInstance) {
   /* BRANCH AUTHORIZATION                                                     */
   /* ------------------------------------------------------------------------ */
 
-  async function getRestaurantForRequest(
-    request: FastifyRequest,
-    reply: any,
-  ) {
+  async function getRestaurantForRequest(request: FastifyRequest, reply: any) {
     const auth = await authenticateRequest(request);
 
     if (auth.error || !auth.user || !auth.supabase) {
@@ -760,17 +739,21 @@ export async function settingsRoutes(app: FastifyInstance) {
 
       return null;
     }
-
-    const context = await resolveRestaurant(
-      request,
-      auth.user,
-      auth.supabase,
-    );
+    const context = await resolveRestaurant(request, auth.user, auth.supabase);
 
     if (!context) {
       reply.code(404).send({
         success: false,
         message: "No restaurant is connected to this account",
+      });
+
+      return null;
+    }
+
+    if (context.role !== "owner") {
+      reply.code(403).send({
+        success: false,
+        message: "Only the restaurant owner can manage branches.",
       });
 
       return null;
@@ -1021,12 +1004,11 @@ export async function settingsRoutes(app: FastifyInstance) {
         branchId: string;
       };
 
-      const { data: activeBranches, error: countError } =
-        await context.admin
-          .from("branches")
-          .select("id")
-          .eq("restaurant_id", context.restaurantId)
-          .eq("is_active", true);
+      const { data: activeBranches, error: countError } = await context.admin
+        .from("branches")
+        .select("id")
+        .eq("restaurant_id", context.restaurantId)
+        .eq("is_active", true);
 
       if (countError) {
         request.log.error(countError, "Failed to count active branches");

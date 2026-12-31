@@ -257,6 +257,7 @@ const DEFAULT_SECURITY: SecuritySettingsData = {
   enableTwoFactor: false,
   autoLogout: false,
   notifyNewLogin: true,
+  requireStaffDevicePairing: false,
 };
 
 const DEFAULT_SUBSCRIPTION: SubscriptionSettingsData = {
@@ -1257,6 +1258,7 @@ export default function SettingsPage() {
             data={security}
             onChange={updateSecurity}
             disabled={saving}
+            isOwner={data?.role?.toLowerCase() === "owner"}
           />
         );
 

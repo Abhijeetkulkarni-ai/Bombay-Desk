@@ -1,4 +1,3 @@
-
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import argon2 from "argon2";
@@ -44,7 +43,6 @@ interface AuthenticatedUser {
 interface StaffIdentityRecord {
   staff_id?: string;
 }
-
 
 interface CashierLoginRecord {
   user_id?: string;
@@ -274,9 +272,7 @@ function getStaffEmailDomain(): string {
   const domain = env.staffAuthEmailDomain.trim().toLowerCase();
 
   if (!domain || domain.includes("@") || !isValidStaffDomain(domain)) {
-    throw new Error(
-      "Invalid staff authentication email domain configuration.",
-    );
+    throw new Error("Invalid staff authentication email domain configuration.");
   }
 
   return domain;
@@ -346,9 +342,6 @@ async function enforceDeviceRateLimit(
   }
 }
 
-
-
-
 async function executeStaffLifecycleRpc(
   request: FastifyRequest,
   actorId: string,
@@ -375,10 +368,7 @@ async function executeStaffLifecycleRpc(
     }
 
     if (error.code === "P0001") {
-      throw new StaffHttpError(
-        409,
-        "The staff action could not be completed.",
-      );
+      throw new StaffHttpError(409, "The staff action could not be completed.");
     }
 
     request.log.error(
@@ -386,10 +376,7 @@ async function executeStaffLifecycleRpc(
       "Staff lifecycle RPC failed.",
     );
 
-    throw new StaffHttpError(
-      500,
-      "Unable to complete the staff action.",
-    );
+    throw new StaffHttpError(500, "Unable to complete the staff action.");
   }
 
   const result = firstRpcRow<StaffLifecycleRpcResult>(data);
@@ -456,10 +443,7 @@ export async function staffRoutes(app: FastifyInstance) {
         const phone = normalize(body.phone);
 
         if (!isUuid(restaurantId) || !isUuid(branchId)) {
-          throw new StaffHttpError(
-            400,
-            "Invalid restaurant or branch ID.",
-          );
+          throw new StaffHttpError(400, "Invalid restaurant or branch ID.");
         }
 
         if (fullName.length < 2 || fullName.length > 120) {
@@ -574,10 +558,7 @@ export async function staffRoutes(app: FastifyInstance) {
         }
 
         if (!branchMembership) {
-          throw new StaffHttpError(
-            403,
-            "You are not assigned to this branch.",
-          );
+          throw new StaffHttpError(403, "You are not assigned to this branch.");
         }
 
         /* ------------------------------------------------------------
@@ -626,9 +607,7 @@ export async function staffRoutes(app: FastifyInstance) {
         const activationCode = generateActivationCode();
         const activationCodeHash = hashActivationCode(activationCode);
 
-        const expiresAt = new Date(
-          Date.now() + ttl * 60 * 1000,
-        ).toISOString();
+        const expiresAt = new Date(Date.now() + ttl * 60 * 1000).toISOString();
 
         /* ------------------------------------------------------------
          * 8. REGISTER CASHIER THROUGH SECURE SQL FUNCTION
@@ -803,7 +782,6 @@ export async function staffRoutes(app: FastifyInstance) {
     },
   );
 
-
   /* ==========================================================================
    * STAFF LOGIN — STAFF ID + SIX-DIGIT PIN
    *
@@ -880,17 +858,9 @@ export async function staffRoutes(app: FastifyInstance) {
           .update(staffId, "utf8")
           .digest("hex");
 
-        await enforceDeviceRateLimit(
-          `staff:login:ip:${ipKey}`,
-          20,
-          900,
-        );
+        await enforceDeviceRateLimit(`staff:login:ip:${ipKey}`, 20, 900);
 
-        await enforceDeviceRateLimit(
-          `staff:login:id:${staffKey}`,
-          5,
-          900,
-        );
+        await enforceDeviceRateLimit(`staff:login:id:${staffKey}`, 5, 900);
 
         const supabase = getSupabase();
 
@@ -901,10 +871,12 @@ export async function staffRoutes(app: FastifyInstance) {
          * It must also return the authoritative restaurant_members.role.
          * ---------------------------------------------------------- */
 
-        const { data: credentials, error: lookupError } =
-          await supabase.rpc("get_cashier_pin_login_v1", {
+        const { data: credentials, error: lookupError } = await supabase.rpc(
+          "get_cashier_pin_login_v1",
+          {
             p_email: staffId,
-          });
+          },
+        );
 
         if (lookupError) {
           request.log.error(
@@ -915,10 +887,7 @@ export async function staffRoutes(app: FastifyInstance) {
             "Staff login credential lookup failed.",
           );
 
-          throw new StaffHttpError(
-            500,
-            "Unable to sign in. Please try again.",
-          );
+          throw new StaffHttpError(500, "Unable to sign in. Please try again.");
         }
 
         const record = firstRpcRow<CashierLoginRecord>(credentials);
@@ -948,9 +917,7 @@ export async function staffRoutes(app: FastifyInstance) {
         ] as const;
 
         if (
-          !allowedRoles.includes(
-            record.role as (typeof allowedRoles)[number],
-          )
+          !allowedRoles.includes(record.role as (typeof allowedRoles)[number])
         ) {
           request.log.warn(
             {
@@ -989,10 +956,7 @@ export async function staffRoutes(app: FastifyInstance) {
         let pinValid = false;
 
         try {
-          pinValid = await argon2.verify(
-            record.pin_hash,
-            pinMaterial,
-          );
+          pinValid = await argon2.verify(record.pin_hash, pinMaterial);
         } catch {
           pinValid = false;
         }
@@ -1020,14 +984,10 @@ export async function staffRoutes(app: FastifyInstance) {
             "Staff PIN verification database operation failed.",
           );
 
-          throw new StaffHttpError(
-            500,
-            "Unable to sign in. Please try again.",
-          );
+          throw new StaffHttpError(500, "Unable to sign in. Please try again.");
         }
 
-        const result =
-          firstRpcRow<CashierLoginVerification>(verification);
+        const result = firstRpcRow<CashierLoginVerification>(verification);
 
         if (
           !result?.success ||
@@ -1104,7 +1064,6 @@ export async function staffRoutes(app: FastifyInstance) {
     },
   );
 
-
   /* ==========================================================================
    * CASHIER PIN ACTIVATION — PUBLIC, ONE-TIME CODE
    * ======================================================================== */
@@ -1146,10 +1105,7 @@ export async function staffRoutes(app: FastifyInstance) {
         }
 
         if (!/^\d{6}$/.test(pin)) {
-          throw new StaffHttpError(
-            400,
-            "PIN must contain exactly six digits.",
-          );
+          throw new StaffHttpError(400, "PIN must contain exactly six digits.");
         }
 
         const pepper = env.staffPinPepperV1;
@@ -1266,7 +1222,7 @@ export async function staffRoutes(app: FastifyInstance) {
     },
   );
 
-    /* ==========================================================================
+  /* ==========================================================================
    * STAFF PIN RESET REDEMPTION — PUBLIC, ONE-TIME CODE
    * ======================================================================== */
 
@@ -1307,10 +1263,7 @@ export async function staffRoutes(app: FastifyInstance) {
         }
 
         if (!/^\d{6}$/.test(pin)) {
-          throw new StaffHttpError(
-            400,
-            "PIN must contain exactly six digits.",
-          );
+          throw new StaffHttpError(400, "PIN must contain exactly six digits.");
         }
 
         const pepper = env.staffPinPepperV1;
@@ -1338,17 +1291,9 @@ export async function staffRoutes(app: FastifyInstance) {
           .update(resetCode, "utf8")
           .digest("hex");
 
-        await enforceDeviceRateLimit(
-          `staff:pin-reset:ip:${ipKey}`,
-          10,
-          900,
-        );
+        await enforceDeviceRateLimit(`staff:pin-reset:ip:${ipKey}`, 10, 900);
 
-        await enforceDeviceRateLimit(
-          `staff:pin-reset:code:${codeKey}`,
-          5,
-          900,
-        );
+        await enforceDeviceRateLimit(`staff:pin-reset:code:${codeKey}`, 5, 900);
 
         const tokenHash = hashSecret(resetCode);
 
@@ -1384,10 +1329,7 @@ export async function staffRoutes(app: FastifyInstance) {
             "Staff PIN reset redemption database operation failed.",
           );
 
-          throw new StaffHttpError(
-            500,
-            "PIN reset failed. Please try again.",
-          );
+          throw new StaffHttpError(500, "PIN reset failed. Please try again.");
         }
 
         const result = firstRpcRow<{
@@ -1486,9 +1428,7 @@ export async function staffRoutes(app: FastifyInstance) {
         const pairingCode = randomBytes(32).toString("base64url");
         const codeHash = hashSecret(pairingCode);
 
-        const expiresAt = new Date(
-          Date.now() + 10 * 60 * 1000,
-        ).toISOString();
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
         const { data, error } = await supabase.rpc(
           "create_staff_device_pairing_v1",
@@ -1509,9 +1449,16 @@ export async function staffRoutes(app: FastifyInstance) {
         }>(data);
 
         if (error || !result?.success) {
+          if (error?.code === "42501" || error?.code === "P0001") {
+            throw new StaffHttpError(
+              403,
+              "Only the restaurant owner can manage device pairing.",
+            );
+          }
+
           request.log.error(
             {
-              error: error?.message,
+              errorCode: error?.code,
             },
             "Device pairing-code creation failed.",
           );
@@ -1822,11 +1769,7 @@ export async function staffRoutes(app: FastifyInstance) {
         const supabase = getSupabase();
         const actor = await getAuthenticatedUser(supabase, request);
 
-        await enforceDeviceRateLimit(
-          `staff:device-list:${actor.id}`,
-          60,
-          3600,
-        );
+        await enforceDeviceRateLimit(`staff:device-list:${actor.id}`, 60, 3600);
 
         const { data, error } = await supabase.rpc("list_staff_devices_v1", {
           p_actor_user_id: actor.id,
@@ -1943,11 +1886,7 @@ export async function staffRoutes(app: FastifyInstance) {
         const supabase = getSupabase();
         const actor = await getAuthenticatedUser(supabase, request);
 
-        await enforceDeviceRateLimit(
-          `staff:member-list:${actor.id}`,
-          60,
-          3600,
-        );
+        await enforceDeviceRateLimit(`staff:member-list:${actor.id}`, 60, 3600);
 
         const { data, error } = await supabase.rpc("list_staff_members_v1", {
           p_actor_user_id: actor.id,
@@ -2026,7 +1965,6 @@ export async function staffRoutes(app: FastifyInstance) {
     },
   );
 
-
   /* ==========================================================================
    * STAFF MEMBER DEACTIVATION — OWNER ONLY
    * ======================================================================== */
@@ -2066,11 +2004,7 @@ export async function staffRoutes(app: FastifyInstance) {
         const restaurantId = normalize(body.restaurantId);
         const branchId = normalize(body.branchId);
 
-        if (
-          !isUuid(userId) ||
-          !isUuid(restaurantId) ||
-          !isUuid(branchId)
-        ) {
+        if (!isUuid(userId) || !isUuid(restaurantId) || !isUuid(branchId)) {
           throw new StaffHttpError(400, "Invalid staff or branch ID.");
         }
 
@@ -2126,7 +2060,6 @@ export async function staffRoutes(app: FastifyInstance) {
     },
   );
 
-
   /* ==========================================================================
    * STAFF MEMBER REACTIVATION — OWNER ONLY
    * ======================================================================== */
@@ -2166,11 +2099,7 @@ export async function staffRoutes(app: FastifyInstance) {
         const restaurantId = normalize(body.restaurantId);
         const branchId = normalize(body.branchId);
 
-        if (
-          !isUuid(userId) ||
-          !isUuid(restaurantId) ||
-          !isUuid(branchId)
-        ) {
+        if (!isUuid(userId) || !isUuid(restaurantId) || !isUuid(branchId)) {
           throw new StaffHttpError(400, "Invalid staff or branch ID.");
         }
 
@@ -2226,7 +2155,6 @@ export async function staffRoutes(app: FastifyInstance) {
     },
   );
 
-
   /* ==========================================================================
    * STAFF MEMBER RESTAURANT-LEVEL REVOCATION — OWNER ONLY
    * ======================================================================== */
@@ -2269,10 +2197,7 @@ export async function staffRoutes(app: FastifyInstance) {
         const actor = await getAuthenticatedUser(supabase, request);
 
         if (actor.id === userId) {
-          throw new StaffHttpError(
-            400,
-            "You cannot revoke your own account.",
-          );
+          throw new StaffHttpError(400, "You cannot revoke your own account.");
         }
 
         await executeStaffLifecycleRpc(
@@ -2317,7 +2242,6 @@ export async function staffRoutes(app: FastifyInstance) {
     },
   );
 
-
   /* ==========================================================================
    * STAFF PIN RESET CODE GENERATION — OWNER ONLY
    * ======================================================================== */
@@ -2357,11 +2281,7 @@ export async function staffRoutes(app: FastifyInstance) {
         const restaurantId = normalize(body.restaurantId);
         const branchId = normalize(body.branchId);
 
-        if (
-          !isUuid(userId) ||
-          !isUuid(restaurantId) ||
-          !isUuid(branchId)
-        ) {
+        if (!isUuid(userId) || !isUuid(restaurantId) || !isUuid(branchId)) {
           throw new StaffHttpError(400, "Invalid staff or branch ID.");
         }
 
@@ -2432,7 +2352,6 @@ export async function staffRoutes(app: FastifyInstance) {
     },
   );
 
-
   /* ==========================================================================
    * STAFF INITIAL ACTIVATION CODE REGENERATION — OWNER ONLY
    * ======================================================================== */
@@ -2472,11 +2391,7 @@ export async function staffRoutes(app: FastifyInstance) {
         const restaurantId = normalize(body.restaurantId);
         const branchId = normalize(body.branchId);
 
-        if (
-          !isUuid(userId) ||
-          !isUuid(restaurantId) ||
-          !isUuid(branchId)
-        ) {
+        if (!isUuid(userId) || !isUuid(restaurantId) || !isUuid(branchId)) {
           throw new StaffHttpError(400, "Invalid staff or branch ID.");
         }
 
@@ -2502,9 +2417,7 @@ export async function staffRoutes(app: FastifyInstance) {
         const code = generateActivationCode();
         const activationCodeHash = hashActivationCode(code);
 
-        const expiresAt = new Date(
-          Date.now() + ttl * 60 * 1000,
-        ).toISOString();
+        const expiresAt = new Date(Date.now() + ttl * 60 * 1000).toISOString();
 
         const result = await executeStaffLifecycleRpc(
           request,
@@ -2552,5 +2465,4 @@ export async function staffRoutes(app: FastifyInstance) {
       }
     },
   );
-
 }

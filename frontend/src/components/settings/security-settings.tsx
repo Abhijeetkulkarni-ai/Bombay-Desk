@@ -18,6 +18,7 @@ export interface SecuritySettingsData {
   enableTwoFactor: boolean;
   autoLogout: boolean;
   notifyNewLogin: boolean;
+  requireStaffDevicePairing: boolean;
 }
 
 interface SecuritySettingsProps {
@@ -27,12 +28,14 @@ interface SecuritySettingsProps {
     value: boolean
   ) => void;
   disabled?: boolean;
+  isOwner?: boolean;
 }
 
 export function SecuritySettings({
   data,
   onChange,
   disabled = false,
+  isOwner = false,
 }: SecuritySettingsProps) {
   return (
     <div>
@@ -113,6 +116,23 @@ export function SecuritySettings({
           Activity
         </span>
       </div>
+
+            {isOwner && (
+        <SettingsCard
+          title="Staff device pairing"
+          description="Control which devices can access your restaurant workspace."
+        >
+          <SettingsToggle
+            label="Require paired devices for staff"
+            description="When enabled, Managers and all other staff members must use a registered device. Restaurant Owners are always exempt."
+            checked={data.requireStaffDevicePairing}
+            onChange={(value) =>
+              onChange("requireStaffDevicePairing", value)
+            }
+            disabled={disabled}
+          />
+        </SettingsCard>
+      )}
     </div>
   );
 }

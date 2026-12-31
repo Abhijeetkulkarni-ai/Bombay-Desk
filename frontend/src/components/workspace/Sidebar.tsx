@@ -514,6 +514,8 @@ export default function Sidebar({
   const branchCity =
     data?.activeBranch?.city?.trim() ?? "";
 
+  const rawRole = data?.membership?.role?.toLowerCase() ?? "";
+  const isOwner = rawRole === "owner";
   const role = formatRole(data?.membership?.role);
   const logoUrl = data?.restaurant?.logo_url ?? null;
 
@@ -706,16 +708,18 @@ export default function Sidebar({
                 })}
               </div>
 
-              <Link
-                href="/settings"
-                onClick={() => {
-                  setBranchOpen(false);
-                  onClose();
-                }}
-                className="mt-1 flex items-center justify-center border-t border-[var(--border)] px-3 py-3 text-[10px] font-semibold text-[var(--muted)] transition hover:text-[var(--accent)]"
-              >
-                Manage branches in Settings
-              </Link>
+              {isOwner && (
+                <Link
+                  href="/settings"
+                  onClick={() => {
+                    setBranchOpen(false);
+                    onClose();
+                  }}
+                  className="mt-1 flex items-center justify-center border-t border-[var(--border)] px-3 py-3 text-[10px] font-semibold text-[var(--muted)] transition hover:text-[var(--accent)]"
+                >
+                  Manage branches in Settings
+                </Link>
+              )}
             </div>
           )}
 
@@ -740,46 +744,62 @@ export default function Sidebar({
               )}
 
               <div className="space-y-1">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = isActive(item.href);
+                {group.items
+                  .filter((item) => {
+                    const permissions: Record<string, string[]> = {
+                      Dashboard: ["owner", "manager", "cashier", "kitchen", "waiter", "inventory"],
+                      POS: ["owner", "manager", "cashier"],
+                      Kitchen: ["owner", "manager", "kitchen"],
+                      Orders: ["owner", "manager", "cashier", "kitchen", "waiter"],
+                      Tables: ["owner", "manager", "cashier", "waiter"],
+                      Menu: ["owner", "manager", "cashier", "kitchen", "waiter", "inventory"],
+                      Staff: ["owner", "manager"],
+                      Reports: ["owner", "manager"],
+                      Printer: ["owner", "manager"],
+                    };
 
-                  return (
-                    <Link
-                      key={item.label}
-                      href={item.href}
-                      onClick={onClose}
-                      title={collapsed ? item.label : undefined}
-                      aria-current={active ? "page" : undefined}
-                      className={`app-sidebar-item group relative ${collapsed ? "justify-center px-0" : ""
-                        }`}
-                    >
-                      <Icon
-                        size={17}
-                        strokeWidth={active ? 2.2 : 1.8}
-                        className="shrink-0"
-                      />
+                    return permissions[item.label]?.includes(rawRole) ?? false;
+                  })
+                  .map((item) => {
+                    const Icon = item.icon;
+                    const active = isActive(item.href);
 
-                      {!collapsed && (
-                        <span className="flex-1">{item.label}</span>
-                      )}
+                    return (
+                      <Link
+                        key={item.label}
+                        href={item.href}
+                        onClick={onClose}
+                        title={collapsed ? item.label : undefined}
+                        aria-current={active ? "page" : undefined}
+                        className={`app-sidebar-item group relative ${collapsed ? "justify-center px-0" : ""
+                          }`}
+                      >
+                        <Icon
+                          size={17}
+                          strokeWidth={active ? 2.2 : 1.8}
+                          className="shrink-0"
+                        />
 
-                      {!collapsed &&
-                        item.label === "Orders" &&
-                        orderCount > 0 && (
-                          <span className="rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--accent)]">
-                            {orderCount > 99 ? "99+" : orderCount}
-                          </span>
+                        {!collapsed && (
+                          <span className="flex-1">{item.label}</span>
                         )}
 
-                      {collapsed && (
-                        <span className="pointer-events-none absolute left-[58px] z-[100] whitespace-nowrap rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-[10px] font-medium text-[var(--ink)] opacity-0 shadow-lg transition group-hover:opacity-100">
-                          {item.label}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
+                        {!collapsed &&
+                          item.label === "Orders" &&
+                          orderCount > 0 && (
+                            <span className="rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--accent)]">
+                              {orderCount > 99 ? "99+" : orderCount}
+                            </span>
+                          )}
+
+                        {collapsed && (
+                          <span className="pointer-events-none absolute left-[58px] z-[100] whitespace-nowrap rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-[10px] font-medium text-[var(--ink)] opacity-0 shadow-lg transition group-hover:opacity-100">
+                            {item.label}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
               </div>
             </div>
           ))}
@@ -828,19 +848,21 @@ export default function Sidebar({
           </button>
           {/* Settings */}
 
-          <Link
-            href="/settings"
-            onClick={onClose}
-            title={collapsed ? "Settings" : undefined}
-            aria-current={
-              pathname.startsWith("/settings") ? "page" : undefined
-            }
-            className={`app-sidebar-item mb-2 ${collapsed ? "justify-center px-0" : ""
-              }`}
-          >
-            <Settings size={17} className="shrink-0" />
-            {!collapsed && <span>Settings</span>}
-          </Link>
+          {isOwner && (
+            <Link
+              href="/settings"
+              onClick={onClose}
+              title={collapsed ? "Settings" : undefined}
+              aria-current={
+                pathname.startsWith("/settings") ? "page" : undefined
+              }
+              className={`app-sidebar-item mb-2 ${collapsed ? "justify-center px-0" : ""
+                }`}
+            >
+              <Settings size={17} className="shrink-0" />
+              {!collapsed && <span>Settings</span>}
+            </Link>
+          )}
 
           {/* Profile */}
 
@@ -920,30 +942,42 @@ export default function Sidebar({
         className="fixed inset-x-0 bottom-0 z-[60] border-t border-[var(--border)] bg-[var(--surface)]/95 px-2 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] shadow-[0_-8px_25px_rgba(0,0,0,0.08)] backdrop-blur-xl lg:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
-          {mobileNavigation.map((item) => {
-            const Icon = item.icon;
-            const active = isActive(item.href);
+          {mobileNavigation
+            .filter((item) => {
+              const permissions: Record<string, string[]> = {
+                Home: ["owner", "manager", "cashier", "kitchen", "waiter", "inventory"],
+                POS: ["owner", "manager", "cashier"],
+                Kitchen: ["owner", "manager", "kitchen"],
+                Orders: ["owner", "manager", "cashier", "kitchen", "waiter"],
+                More: ["owner", "manager", "cashier", "waiter"],
+              };
 
-            return (
-              <Link
-                key={item.label}
-                href={item.href}
-                onClick={onClose}
-                aria-current={active ? "page" : undefined}
-                className={`relative flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] px-1 text-[10px] font-semibold transition ${active
-                  ? "bg-[var(--surface-raised)] text-[var(--accent)]"
-                  : "text-[var(--muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--ink)]"
-                  }`}
-              >
-                <Icon size={19} strokeWidth={active ? 2.2 : 1.8} />
-                <span>{item.label}</span>
+              return permissions[item.label]?.includes(rawRole) ?? false;
+            })
+            .map((item) => {
+              const Icon = item.icon;
+              const active = isActive(item.href);
 
-                {active && (
-                  <span className="absolute bottom-1 h-1 w-1 rounded-full bg-[var(--accent)]" />
-                )}
-              </Link>
-            );
-          })}
+              return (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  onClick={onClose}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] px-1 text-[10px] font-semibold transition ${active
+                    ? "bg-[var(--surface-raised)] text-[var(--accent)]"
+                    : "text-[var(--muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--ink)]"
+                    }`}
+                >
+                  <Icon size={19} strokeWidth={active ? 2.2 : 1.8} />
+                  <span>{item.label}</span>
+
+                  {active && (
+                    <span className="absolute bottom-1 h-1 w-1 rounded-full bg-[var(--accent)]" />
+                  )}
+                </Link>
+              );
+            })}
         </div>
       </nav>
     </>

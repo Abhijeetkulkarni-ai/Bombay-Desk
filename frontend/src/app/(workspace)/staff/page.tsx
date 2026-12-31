@@ -20,6 +20,7 @@ import {
   RefreshCw,
   AlertCircle,
 } from "lucide-react";
+import { getAuthMe } from "@/lib/api/auth";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useActiveBranch } from "@/hooks/pos/useActiveBranch";
 import {
@@ -119,6 +120,8 @@ export default function StaffPage() {
   const { branchId, initialized } = useActiveBranch();
 
   const [restaurantId, setRestaurantId] = useState("");
+  const [currentRole, setCurrentRole] = useState("");
+  const isOwner = currentRole === "owner";
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [search, setSearch] = useState("");
   const [activeRole, setActiveRole] =
@@ -147,6 +150,23 @@ export default function StaffPage() {
     );
   }, []);
 
+  useEffect(() => {
+    let active = true;
+
+    getAuthMe()
+      .then((data) => {
+        if (active) {
+          setCurrentRole(data.membership?.role?.toLowerCase() ?? "");
+        }
+      })
+      .catch((error) => {
+        console.error("Unable to load staff permissions:", error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
   const loadStaff = useCallback(async () => {
     if (!restaurantId || !branchId) {
       setStaff([]);
@@ -365,8 +385,8 @@ export default function StaffPage() {
                 onClick={() => setActiveRole(role)}
                 aria-pressed={activeRole === role}
                 className={`rounded-lg border px-3 py-1.5 text-[11px] font-medium transition-colors ${activeRole === role
-                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
                   }`}
               >
                 {role}
@@ -382,11 +402,10 @@ export default function StaffPage() {
               key={status}
               onClick={() => setActiveStatus(status)}
               aria-pressed={activeStatus === status}
-              className={`rounded-lg px-3 py-1.5 text-[10px] font-medium transition-colors ${
-  activeStatus === status
-    ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
-    : "bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
-}`}
+              className={`rounded-lg px-3 py-1.5 text-[10px] font-medium transition-colors ${activeStatus === status
+                ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                : "bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)]"
+                }`}
             >
               {status}
             </button>
@@ -575,7 +594,7 @@ export default function StaffPage() {
       )}
 
       {/* Add cashier modal */}
-      {showAddModal && (
+      {isOwner && showAddModal && (
         <AddStaffModal
           restaurantId={restaurantId}
           branchId={branchId ?? ""}
@@ -714,7 +733,7 @@ function StaffRow({
           {member.phone || "No phone added"}
         </p>
         <p className="mt-1 text-[10px] text-[var(--muted)]">
-          {member.email || "No email"}
+          {member.staffId || "No email"}
         </p>
       </td>
 
@@ -856,9 +875,8 @@ function StaffDrawer({
               <div className="relative shrink-0">
                 <Avatar initials={member.avatar} />
                 <span
-                  className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface)] ${
-                    isActive ? "bg-[var(--ok)]" : "bg-amber-500"
-                  }`}
+                  className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface)] ${isActive ? "bg-[var(--ok)]" : "bg-amber-500"
+                    }`}
                 />
               </div>
 
@@ -894,7 +912,7 @@ function StaffDrawer({
                   Staff ID
                 </p>
                 <p className="mt-1 break-all text-xs font-medium text-[var(--ink)]">
-                  {member.email || "Not assigned"}
+                  {member.staffId || "Not assigned"}
                 </p>
               </div>
 
@@ -1173,11 +1191,10 @@ function StaffActionModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${
-            content.destructive
-              ? "bg-red-500/10 text-red-500"
-              : "bg-[var(--accent-soft)] text-[var(--accent)]"
-          }`}>
+          <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${content.destructive
+            ? "bg-red-500/10 text-red-500"
+            : "bg-[var(--accent-soft)] text-[var(--accent)]"
+            }`}>
             {securityCode ? <CheckCircle2 size={19} /> : <Icon size={19} />}
           </div>
           <button type="button" onClick={onClose} aria-label="Close staff action" className="app-icon-button h-9 w-9">
@@ -1250,11 +1267,10 @@ function StaffActionModal({
                 type="button"
                 onClick={() => void handleAction()}
                 disabled={submitting || !restaurantId || (action !== "delete" && !branchId)}
-                className={`app-button h-10 flex-1 gap-2 text-xs ${
-                  content.destructive
-                    ? "border border-red-500/20 bg-red-500 text-white hover:bg-red-600"
-                    : "app-button-primary"
-                }`}
+                className={`app-button h-10 flex-1 gap-2 text-xs ${content.destructive
+                  ? "border border-red-500/20 bg-red-500 text-white hover:bg-red-600"
+                  : "app-button-primary"
+                  }`}
               >
                 {submitting
                   ? <><RefreshCw size={13} className="animate-spin" /> Processing...</>
