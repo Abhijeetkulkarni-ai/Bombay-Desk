@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { createStaffWebSocketTicket } from "@/lib/auth/websocket-ticket";
 
 const supabase = createClient();
 
@@ -54,7 +55,7 @@ export default function POSSocketProvider({
 
       setBranchId(
         customEvent.detail?.branchId ??
-          window.localStorage.getItem("active_branch_id"),
+        window.localStorage.getItem("active_branch_id"),
       );
     };
 
@@ -96,8 +97,7 @@ export default function POSSocketProvider({
           data: { session },
         } = await supabase.auth.getSession();
 
-        const configuredUrl =
-          process.env.NEXT_PUBLIC_POS_WS_URL;
+        const configuredUrl = process.env.NEXT_PUBLIC_POS_WS_URL;
 
         if (!configuredUrl) {
           throw new Error("NEXT_PUBLIC_POS_WS_URL is missing.");
@@ -108,19 +108,16 @@ export default function POSSocketProvider({
           .replace(/^https:\/\//, "wss://")
           .replace(/\/+$/, "");
 
-        const query = new URLSearchParams({
-          branch_id: branchId,
-        });
-
-        if (session?.access_token) {
-          query.set("token", session.access_token);
-        }
+        const ticket = await createStaffWebSocketTicket(branchId, "pos");
 
         if (stopped) return;
 
-        socket = new WebSocket(
-          `${base}/ws/pos?${query.toString()}`,
-        );
+        const query = new URLSearchParams({
+          branch_id: branchId,
+          ticket,
+        });
+
+        socket = new WebSocket(`${base}/ws/pos?${query.toString()}`);
 
         socket.onopen = () => {
           if (!stopped) {

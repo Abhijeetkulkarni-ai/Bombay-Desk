@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-
+import { createStaffWebSocketTicket } from "@/lib/auth/websocket-ticket";
 import type {
   ApiOrder,
   KOTPayload,
@@ -739,6 +739,10 @@ export function useKitchen() {
     kitchenSocketShouldReconnectRef.current = true;
 
     const connect = async () => {
+      const ticket = await createStaffWebSocketTicket(
+        activeBranchId,
+        "kitchen",
+      );
       if (disposed || !kitchenSocketShouldReconnectRef.current) {
         return;
       }
@@ -755,7 +759,7 @@ export function useKitchen() {
 
         const params = new URLSearchParams({
           branch_id: activeBranchId,
-          access_token: session.access_token,
+          ticket,
         });
 
         const socketUrl = `${WS_URL}/kitchen/ws?${params.toString()}`;
