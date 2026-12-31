@@ -107,12 +107,26 @@ export interface StaffSecurityCodeResponse extends ApiResponse {
 
 export interface StaffLoginResponse extends ApiResponse {
   tokenHash: string;
+  pairingRequired: boolean;
   staff: {
     userId: string;
     staffId: string;
     role: Exclude<StaffRole, "owner">;
     restaurantId: string;
     branchId: string;
+  };
+}
+
+export interface DeviceRedemptionResponse extends ApiResponse {
+  device: {
+    id: string;
+    name: string;
+    restaurantId: string;
+    branchId: string;
+  };
+  credentials: {
+    deviceToken: string;
+    tokenType: string;
   };
 }
 
@@ -190,6 +204,7 @@ async function staffGet<T>(endpoint: string): Promise<T> {
 export async function loginStaff(input: {
   staffId: string;
   pin: string;
+  deviceToken?: string;
 }): Promise<StaffLoginResponse> {
   const staffId = input.staffId.trim().toLowerCase();
 
@@ -201,12 +216,18 @@ export async function loginStaff(input: {
     throw new Error("Please enter your six-digit PIN.");
   }
 
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+  };
+
+  if (input.deviceToken) {
+    headers["x-bombay-device-token"] = input.deviceToken;
+  }
+
   const response = await fetch(`${API_URL}/staff/cashiers/login`, {
     method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
+    headers,
     body: JSON.stringify({
       cashierId: staffId,
       pin: input.pin,
@@ -217,7 +238,12 @@ export async function loginStaff(input: {
   const payload = await response.json().catch(() => null);
 
   if (!response.ok || !payload?.success) {
-    throw new Error(payload?.message ?? "Invalid Staff ID or PIN.");
+    const error = new Error(
+      payload?.message ?? "Invalid Staff ID or PIN.",
+    ) as Error & { code?: string };
+
+    error.code = payload?.code;
+    throw error;
   }
 
   if (
@@ -234,6 +260,58 @@ export async function loginStaff(input: {
   return payload as StaffLoginResponse;
 }
 
+
+export async function redeemStaffDevicePairing(
+  pairingCode: string,
+): Promise<DeviceRedemptionResponse> {
+  const response = await fetch(`${API_URL}/staff/devices/pair`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      pairingCode: pairingCode.trim(),
+    }),
+    cache: "no-store",
+  });
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok || !payload?.success) {
+    throw new Error(
+      payload?.message ?? "Unable to pair this device.",
+    );
+  }
+
+  return payload as DeviceRedemptionResponse;
+}
+
+export async function bindStaffDeviceSession(
+  accessToken: string,
+  deviceToken: string,
+): Promise<void> {
+  const response = await fetch(
+    `${API_URL}/staff/devices/session/bind`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${accessToken}`,
+        "x-bombay-device-token": deviceToken,
+      },
+      cache: "no-store",
+    },
+  );
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok || !payload?.success) {
+    throw new Error(
+      payload?.message ?? "Unable to authorize this device session.",
+    );
+  }
+}
 /* ============================================================================
  * STAFF PIN ACTIVATION
  * ========================================================================== */

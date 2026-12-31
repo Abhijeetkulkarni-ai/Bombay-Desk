@@ -9,6 +9,7 @@ import OrdersStats from "@/components/orders/OrdersStats";
 import OrdersTable from "@/components/orders/OrdersTable";
 import TakeOrderDrawer from "@/components/orders/TakeOrderDrawer";
 import OrderDetailsDrawer from "@/components/orders/OrderDetailsDrawer";
+import { createStaffWebSocketTicket } from "@/lib/auth/websocket-ticket";
 import type {
   ApiOrder,
   Order,
@@ -61,8 +62,8 @@ async function apiFetch<T>(path: string, options: RequestInit = {}) {
   if (!response.ok || data?.success === false) {
     throw new Error(
       data?.message ??
-        data?.error?.message ??
-        `Request failed (${response.status})`,
+      data?.error?.message ??
+      `Request failed (${response.status})`,
     );
   }
 
@@ -240,10 +241,6 @@ export default function OrdersPage() {
       if (stopped) return;
 
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-
         const base = process.env.NEXT_PUBLIC_POS_WS_URL?.replace(/\/$/, "");
 
         if (!base) {
@@ -252,13 +249,17 @@ export default function OrdersPage() {
           );
         }
 
+        const ticket = await createStaffWebSocketTicket(
+          activeBranchId,
+          "pos",
+        );
+
+        if (stopped) return;
+
         const query = new URLSearchParams({
           branch_id: activeBranchId,
+          ticket,
         });
-
-        if (session?.access_token) {
-          query.set("token", session.access_token);
-        }
 
         socket = new WebSocket(`${base}/ws/pos?${query.toString()}`);
 
@@ -308,19 +309,22 @@ export default function OrdersPage() {
           }
         };
 
-        socket.onerror = () => setPosSocketConnected(false);
+        socket.onerror = () => {
+          if (!stopped) setPosSocketConnected(false);
+        };
 
         socket.onclose = () => {
-          setPosSocketConnected(false);
+          if (stopped) return;
 
-          if (!stopped) {
-            reconnectTimer = window.setTimeout(connect, 2500);
-          }
-        };
-      } catch {
-        if (!stopped) {
+          setPosSocketConnected(false);
           reconnectTimer = window.setTimeout(connect, 2500);
-        }
+        };
+      } catch (error) {
+        if (stopped) return;
+
+        console.error("[POS WebSocket] Connection failed:", error);
+        setPosSocketConnected(false);
+        reconnectTimer = window.setTimeout(connect, 2500);
       }
     };
 
@@ -566,11 +570,10 @@ export default function OrdersPage() {
               </span>
 
               <span
-                className={`app-status ${
-                  posSocketConnected
+                className={`app-status ${posSocketConnected
                     ? "app-status-online"
                     : "app-status-warning"
-                }`}
+                  }`}
               >
                 {posSocketConnected ? "Live" : "Connecting"}
               </span>

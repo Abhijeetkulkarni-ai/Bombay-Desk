@@ -1001,6 +1001,87 @@ export async function staffRoutes(app: FastifyInstance) {
         }
 
         /* ------------------------------------------------------------
+         * 7. CHECK RESTAURANT DEVICE SECURITY SETTING
+         * ---------------------------------------------------------- */
+
+        const { data: securitySettings, error: securityError } = await supabase
+          .from("restaurant_settings")
+          .select("settings")
+          .eq("restaurant_id", record.restaurant_id)
+          .maybeSingle();
+
+        if (securityError) {
+          request.log.error(
+            { error: securityError.message },
+            "Staff device security setting lookup failed.",
+          );
+
+          throw new StaffHttpError(
+            503,
+            "Device security verification is temporarily unavailable.",
+          );
+        }
+
+        const settings =
+          securitySettings?.settings &&
+          typeof securitySettings.settings === "object"
+            ? (securitySettings.settings as Record<string, unknown>)
+            : {};
+
+        const security =
+          settings.security && typeof settings.security === "object"
+            ? (settings.security as Record<string, unknown>)
+            : {};
+
+        const pairingRequired = security.requireStaffDevicePairing === true;
+
+        const deviceToken = request.headers["x-bombay-device-token"];
+
+        if (pairingRequired) {
+          if (
+            typeof deviceToken !== "string" ||
+            !/^[A-Za-z0-9_-]{43}$/.test(deviceToken)
+          ) {
+            return reply.code(403).send({
+              success: false,
+              code: "DEVICE_PAIRING_REQUIRED",
+              pairingRequired: true,
+              message: "This restaurant requires a paired device.",
+            });
+          }
+
+          const { data: pairedDevice, error: deviceError } = await supabase
+            .from("staff_devices")
+            .select("id")
+            .eq("device_token_hash", hashSecret(deviceToken))
+            .eq("restaurant_id", record.restaurant_id)
+            .eq("branch_id", record.branch_id)
+            .eq("is_active", true)
+            .maybeSingle();
+
+          if (deviceError) {
+            request.log.error(
+              { error: deviceError.message },
+              "Staff paired-device lookup failed.",
+            );
+
+            throw new StaffHttpError(
+              503,
+              "Device verification is temporarily unavailable.",
+            );
+          }
+
+          if (!pairedDevice) {
+            return reply.code(403).send({
+              success: false,
+              code: "DEVICE_PAIRING_REQUIRED",
+              pairingRequired: true,
+              message: "This device is not paired with this restaurant branch.",
+            });
+          }
+        }
+
+        /* ------------------------------------------------------------
          * 7. GENERATE ONE-TIME SUPABASE SESSION TOKEN
          * ---------------------------------------------------------- */
 
@@ -1032,6 +1113,7 @@ export async function staffRoutes(app: FastifyInstance) {
 
         return reply.code(200).send({
           success: true,
+          pairingRequired,
           tokenHash,
           staff: {
             userId: record.user_id,
@@ -1370,6 +1452,414 @@ export async function staffRoutes(app: FastifyInstance) {
       }
     },
   );
+
+  /* ==========================================================================
+   * BIND AUTHENTICATED STAFF SESSION TO PAIRED DEVICE
+   * ======================================================================== */
+
+  app.post("/staff/devices/session/bind", async (request, reply) => {
+    try {
+      const supabase = getSupabase();
+      const actor = await getAuthenticatedUser(supabase, request);
+
+      const deviceToken = request.headers["x-bombay-device-token"];
+
+      if (
+        typeof deviceToken !== "string" ||
+        !/^[A-Za-z0-9_-]{43}$/.test(deviceToken)
+      ) {
+        throw new StaffHttpError(
+          403,
+          "A valid paired-device token is required.",
+        );
+      }
+
+      // Extract session_id only after Supabase has validated the access token.
+      const accessToken = getBearerToken(request);
+      const jwtParts = accessToken.split(".");
+
+      if (jwtParts.length !== 3) {
+        throw new StaffHttpError(401, "Invalid authentication session.");
+      }
+
+      let sessionId = "";
+
+      try {
+        const claims = JSON.parse(
+          Buffer.from(jwtParts[1], "base64url").toString("utf8"),
+        );
+
+        sessionId = String(claims.session_id ?? "");
+      } catch {
+        throw new StaffHttpError(401, "Invalid authentication session.");
+      }
+
+      if (!isUuid(sessionId)) {
+        throw new StaffHttpError(401, "Invalid authentication session.");
+      }
+
+      const { data, error } = await supabase.rpc(
+        "bind_staff_device_session_v1",
+        {
+          p_user_id: actor.id,
+          p_session_id: sessionId,
+          p_device_token_hash: hashSecret(deviceToken),
+        },
+      );
+
+      if (error) {
+        request.log.error(
+          { code: error.code, message: error.message },
+          "Staff device session binding failed.",
+        );
+
+        throw new StaffHttpError(
+          403,
+          "This device session could not be authorized.",
+        );
+      }
+
+      const result = firstRpcRow<{
+        success?: boolean;
+        message?: string;
+        device_id?: string;
+        restaurant_id?: string;
+        branch_id?: string;
+      }>(data);
+
+      if (!result?.success) {
+        throw new StaffHttpError(
+          403,
+          result?.message ?? "This device is not authorized.",
+        );
+      }
+
+      return reply.code(200).send({
+        success: true,
+        device: {
+          id: result.device_id,
+          restaurantId: result.restaurant_id,
+          branchId: result.branch_id,
+        },
+      });
+    } catch (error) {
+      if (error instanceof StaffHttpError) {
+        return reply.code(error.statusCode).send({
+          success: false,
+          message: error.message,
+        });
+      }
+
+      request.log.error(error, "Staff device session binding endpoint failed.");
+
+      return reply.code(500).send({
+        success: false,
+        message: "Unable to bind this device session.",
+      });
+    }
+  });
+
+
+  /* ==========================================================================
+   * ISSUE SINGLE-USE POS / KITCHEN WEBSOCKET TICKET
+   * ======================================================================== */
+
+  app.post("/staff/devices/ws-ticket", async (request, reply) => {
+    try {
+      const supabase = getSupabase();
+      const actor = await getAuthenticatedUser(supabase, request);
+
+      const body = request.body as {
+        branchId?: string;
+        channel?: string;
+      };
+
+      const branchId = normalize(body?.branchId);
+      const channel = normalize(body?.channel).toLowerCase();
+
+      if (!isUuid(branchId)) {
+        throw new StaffHttpError(400, "Invalid branch ID.");
+      }
+
+      if (channel !== "pos" && channel !== "kitchen") {
+        throw new StaffHttpError(400, "Invalid WebSocket channel.");
+      }
+
+      // 1. Resolve an active branch and its restaurant.
+      const { data: branch, error: branchError } = await supabase
+        .from("branches")
+        .select("id, restaurant_id")
+        .eq("id", branchId)
+        .eq("is_active", true)
+        .maybeSingle();
+
+      if (branchError) {
+        request.log.error(
+          { error: branchError.message },
+          "WebSocket ticket branch lookup failed.",
+        );
+        throw new StaffHttpError(503, "Unable to verify branch access.");
+      }
+
+      if (!branch) {
+        throw new StaffHttpError(403, "Branch is unavailable.");
+      }
+
+      const restaurantId = branch.restaurant_id;
+
+      // 2. Resolve the authenticated user's active restaurant membership.
+      const { data: membership, error: membershipError } = await supabase
+        .from("restaurant_members")
+        .select("role, is_active")
+        .eq("restaurant_id", restaurantId)
+        .eq("user_id", actor.id)
+        .eq("is_active", true)
+        .maybeSingle();
+
+      if (membershipError) {
+        request.log.error(
+          { error: membershipError.message },
+          "WebSocket ticket membership lookup failed.",
+        );
+        throw new StaffHttpError(503, "Unable to verify account access.");
+      }
+
+      if (!membership?.is_active) {
+        throw new StaffHttpError(
+          403,
+          "You do not have active access to this restaurant.",
+        );
+      }
+
+      const role = String(membership.role ?? "").toLowerCase();
+      const allowedRoles =
+        channel === "pos"
+          ? ["owner", "manager", "cashier", "waiter", "kitchen"]
+          : ["owner", "manager", "kitchen"];
+
+      if (!allowedRoles.includes(role)) {
+        throw new StaffHttpError(
+          403,
+          "Your role does not have access to this connection.",
+        );
+      }
+
+      // 3. Non-owner staff must have an active credential and branch membership.
+      if (role !== "owner") {
+        const { data: credential, error: credentialError } = await supabase
+          .from("staff_credentials")
+          .select("user_id")
+          .eq("user_id", actor.id)
+          .eq("restaurant_id", restaurantId)
+          .eq("is_active", true)
+          .maybeSingle();
+
+        if (credentialError) {
+          request.log.error(
+            { error: credentialError.message },
+            "WebSocket ticket credential lookup failed.",
+          );
+          throw new StaffHttpError(503, "Unable to verify staff access.");
+        }
+
+        if (!credential) {
+          throw new StaffHttpError(403, "Your staff account is inactive.");
+        }
+
+        const { data: branchMembership, error: branchMembershipError } =
+          await supabase
+            .from("branch_members")
+            .select("branch_id")
+            .eq("user_id", actor.id)
+            .eq("restaurant_id", restaurantId)
+            .eq("branch_id", branchId)
+            .eq("is_active", true)
+            .maybeSingle();
+
+        if (branchMembershipError) {
+          request.log.error(
+            { error: branchMembershipError.message },
+            "WebSocket ticket branch membership lookup failed.",
+          );
+          throw new StaffHttpError(
+            503,
+            "Unable to verify branch membership.",
+          );
+        }
+
+        if (!branchMembership) {
+          throw new StaffHttpError(
+            403,
+            "You are not assigned to this branch.",
+          );
+        }
+      }
+
+      // 4. Extract session_id only after Supabase validated the access token.
+      const accessToken = getBearerToken(request);
+      const jwtParts = accessToken.split(".");
+
+      if (jwtParts.length !== 3) {
+        throw new StaffHttpError(401, "Invalid authentication session.");
+      }
+
+      let sessionId = "";
+
+      try {
+        const claims = JSON.parse(
+          Buffer.from(jwtParts[1], "base64url").toString("utf8"),
+        );
+
+        sessionId = String(claims.session_id ?? "");
+      } catch {
+        throw new StaffHttpError(401, "Invalid authentication session.");
+      }
+
+      if (!isUuid(sessionId)) {
+        throw new StaffHttpError(401, "Invalid authentication session.");
+      }
+
+      // 5. Read the restaurant's device-enforcement setting.
+      const { data: securitySettings, error: securityError } = await supabase
+        .from("restaurant_settings")
+        .select("settings")
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
+
+      if (securityError) {
+        request.log.error(
+          { error: securityError.message },
+          "WebSocket ticket security-setting lookup failed.",
+        );
+        throw new StaffHttpError(
+          503,
+          "Device security verification is temporarily unavailable.",
+        );
+      }
+
+      const settings =
+        securitySettings?.settings &&
+        typeof securitySettings.settings === "object"
+          ? (securitySettings.settings as Record<string, unknown>)
+          : {};
+
+      const security =
+        settings.security && typeof settings.security === "object"
+          ? (settings.security as Record<string, unknown>)
+          : {};
+
+      const pairingRequired =
+        role !== "owner" &&
+        security.requireStaffDevicePairing === true;
+
+      let deviceTokenHash: string | null = null;
+
+      if (pairingRequired) {
+        const deviceToken = request.headers["x-bombay-device-token"];
+
+        if (
+          typeof deviceToken !== "string" ||
+          !/^[A-Za-z0-9_-]{43}$/.test(deviceToken)
+        ) {
+          throw new StaffHttpError(
+            403,
+            "A paired device is required for this connection.",
+          );
+        }
+
+        deviceTokenHash = hashSecret(deviceToken);
+
+        // Validate the actual bound session, not merely the device record.
+        const { data: sessionData, error: sessionError } =
+          await supabase.rpc("validate_staff_device_session_v1", {
+            p_user_id: actor.id,
+            p_session_id: sessionId,
+            p_device_token_hash: deviceTokenHash,
+          });
+
+        if (sessionError) {
+          request.log.error(
+            { code: sessionError.code, message: sessionError.message },
+            "WebSocket device-session validation failed.",
+          );
+          throw new StaffHttpError(
+            503,
+            "Device-session verification is temporarily unavailable.",
+          );
+        }
+
+        const sessionResult = firstRpcRow<{
+          valid?: boolean;
+          restaurant_id?: string;
+          branch_id?: string;
+        }>(sessionData);
+
+        if (
+          sessionResult?.valid !== true ||
+          sessionResult.restaurant_id !== restaurantId ||
+          sessionResult.branch_id !== branchId
+        ) {
+          throw new StaffHttpError(
+            403,
+            "This device session is not authorized for this branch.",
+          );
+        }
+      }
+
+      // 6. Create a cryptographically random, single-use ticket.
+      const ticket = randomBytes(32).toString("base64url");
+      const ticketHash = hashSecret(ticket);
+      const expiresAt = new Date(Date.now() + 60_000).toISOString();
+
+      const { error: insertError } = await supabase
+        .from("staff_websocket_tickets")
+        .insert({
+          ticket_hash: ticketHash,
+          user_id: actor.id,
+          session_id: sessionId,
+          restaurant_id: restaurantId,
+          branch_id: branchId,
+          channel,
+          device_token_hash: deviceTokenHash,
+          expires_at: expiresAt,
+        });
+
+      if (insertError) {
+        request.log.error(
+          { code: insertError.code, message: insertError.message },
+          "WebSocket ticket creation failed.",
+        );
+        throw new StaffHttpError(
+          503,
+          "Unable to create a WebSocket connection ticket.",
+        );
+      }
+
+      return reply.code(200).send({
+        success: true,
+        ticket,
+        expiresAt,
+      });
+    } catch (error) {
+      if (error instanceof StaffHttpError) {
+        return reply.code(error.statusCode).send({
+          success: false,
+          message: error.message,
+        });
+      }
+
+      request.log.error(
+        error,
+        "WebSocket ticket issuance endpoint failed.",
+      );
+
+      return reply.code(500).send({
+        success: false,
+        message: "Unable to authorize this WebSocket connection.",
+      });
+    }
+  });
+
   /* ==========================================================================
    * DEVICE PAIRING CODE CREATION — OWNER ONLY
    * ======================================================================== */

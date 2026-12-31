@@ -5,12 +5,15 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { findAgentAndPrinter, sendPrintJob } from "../print/print.socket.js";
 import { env } from "../config/env.js";
 import { broadcastKitchenOrderEvent } from "./realtime/kitchen-realtime.js";
-
+import {
+  consumeStaffWebSocketTicket,
+  monitorStaffWebSocketAuthorization,
+} from "./realtime/staff-websocket-auth.js";
 type PosSocket = {
   readyState?: number;
   OPEN?: number;
   send: (data: string) => void;
-  close?: () => void;
+  close?: (code?: number, reason?: string) => void;
   on: (event: "close" | "error", handler: (...args: any[]) => void) => void;
 };
 
@@ -866,109 +869,120 @@ export async function posRoutes(app: FastifyInstance) {
    * the query string because browser clients cannot set Authorization headers.
    * ======================================================================== */
 
-  app.get(
-    "/ws/pos",
-    {
-      websocket: true,
-    },
-    async (socket, request) => {
-      const query = (request.query ?? {}) as {
-        branch_id?: string;
-        token?: string;
-        access_token?: string;
-      };
+  app.get("/ws/pos", { websocket: true }, async (socket, request) => {
+    const query = (request.query ?? {}) as {
+      branch_id?: string;
+      ticket?: string;
+    };
 
-      const branchId = query.branch_id?.trim();
+    const branchId = query.branch_id?.trim();
+    const ticket = query.ticket?.trim();
 
-      const token = query.token?.trim() ?? query.access_token?.trim();
+    if (!branchId || !ticket) {
+      socket.send(
+        JSON.stringify({
+          type: "connection.error",
+          message: "branch_id and a WebSocket ticket are required.",
+        }),
+      );
+      socket.close();
+      return;
+    }
 
-      if (!branchId || !token) {
-        socket.send(
-          JSON.stringify({
-            type: "connection.error",
-            message: "branch_id and authentication token are required.",
-          }),
-        );
-        socket.close();
-        return;
+    try {
+      const supabase = getSupabase();
+
+      const authorization = await consumeStaffWebSocketTicket(
+        supabase,
+        ticket,
+        branchId,
+        "pos",
+      );
+
+      const { restaurant, role } = await getUserRestaurant(
+        authorization.userId,
+      );
+
+      if (restaurant.id !== authorization.restaurantId) {
+        throw new Error("WebSocket ticket restaurant mismatch.");
       }
 
-      try {
-        const { user } = await getAuthenticatedUserFromToken(token);
+      requirePosRole(role, [
+        "owner",
+        "manager",
+        "cashier",
+        "waiter",
+        "kitchen",
+      ]);
 
-        const { restaurant, role } = await getUserRestaurant(user.id);
+      await verifyUserBranchAccess(
+        authorization.userId,
+        restaurant.id,
+        branchId,
+      );
 
-        requirePosRole(role, [
-          "owner",
-          "manager",
-          "cashier",
-          "waiter",
-          "kitchen",
-        ]);
+      const { data: branch, error: branchError } = await supabase
+        .from("branches")
+        .select("id, restaurant_id, name, code, is_active")
+        .eq("id", branchId)
+        .eq("restaurant_id", restaurant.id)
+        .eq("is_active", true)
+        .maybeSingle();
 
-        await verifyUserBranchAccess(user.id, restaurant.id, branchId);
-
-        const supabase = getSupabase();
-
-        const { data: branch, error: branchError } = await supabase
-          .from("branches")
-          .select("id, restaurant_id, name, code, is_active")
-          .eq("id", branchId)
-          .eq("restaurant_id", restaurant.id)
-          .eq("is_active", true)
-          .maybeSingle();
-
-        if (branchError || !branch) {
-          throw new Error(
-            branchError?.message ?? "Invalid or inactive branch.",
-          );
-        }
-
-        registerPosSocket(branchId, socket, request.log);
-
-        const { data: initialOrders, error: ordersError } = await supabase
-          .from("orders")
-          .select(ORDER_WITH_ITEMS_SELECT)
-          .eq("restaurant_id", restaurant.id)
-          .eq("branch_id", branchId)
-          .not("status", "in", "(completed,cancelled)")
-          .order("created_at", {
-            ascending: true,
-          });
-
-        if (ordersError) {
-          request.log.warn(
-            ordersError,
-            "Unable to load initial POS WebSocket orders",
-          );
-        }
-
-        const enrichedOrders = await addPaymentStatusToOrders(
-          supabase,
-          initialOrders ?? [],
-        );
-
-        socket.send(
-          JSON.stringify({
-            type: "connection.ready",
-            branch_id: branchId,
-            branch,
-            orders: enrichedOrders,
-          }),
-        );
-      } catch (error: any) {
-        request.log.warn(error, "POS WebSocket authentication failed");
-
-        socket.send(
-          JSON.stringify({
-            type: "connection.error",
-            message: error?.message ?? "Unable to authenticate POS WebSocket.",
-          }),
-        );
-        socket.close();
+      if (branchError || !branch) {
+        throw new Error(branchError?.message ?? "Invalid or inactive branch.");
       }
-    },
-  );
+
+      monitorStaffWebSocketAuthorization(
+        supabase,
+        authorization,
+        socket,
+        request.log,
+      );
+
+      registerPosSocket(branchId, socket, request.log);
+
+      const { data: initialOrders, error: ordersError } = await supabase
+        .from("orders")
+        .select(ORDER_WITH_ITEMS_SELECT)
+        .eq("restaurant_id", restaurant.id)
+        .eq("branch_id", branchId)
+        .not("status", "in", "(completed,cancelled)")
+        .order("created_at", { ascending: true });
+
+      if (ordersError) {
+        request.log.warn(
+          ordersError,
+          "Unable to load initial POS WebSocket orders",
+        );
+      }
+
+      const enrichedOrders = await addPaymentStatusToOrders(
+        supabase,
+        initialOrders ?? [],
+      );
+
+      socket.send(
+        JSON.stringify({
+          type: "connection.ready",
+          branch_id: branchId,
+          branch,
+          orders: enrichedOrders,
+        }),
+      );
+    } catch (error: any) {
+      request.log.warn(error, "POS WebSocket authentication failed");
+
+      socket.send(
+        JSON.stringify({
+          type: "connection.error",
+          message: error?.message ?? "Unable to authenticate POS WebSocket.",
+        }),
+      );
+
+      socket.close(1008, "WebSocket authorization failed.");
+    }
+  });
 
   /* ==========================================================================
    * GET /pos
