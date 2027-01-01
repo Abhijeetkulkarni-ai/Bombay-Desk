@@ -1,11 +1,10 @@
 
 import { getSharedAccessToken } from "@/lib/auth/session";
+import { getStaffDeviceHeaders } from "@/lib/auth/staff-device-headers";
 
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1"
 ).replace(/\/$/, "");
-
-const DEVICE_TOKEN_KEY = "bombay-desk-device-token";
 
 type WebSocketChannel = "pos" | "kitchen";
 
@@ -30,33 +29,21 @@ export async function createStaffWebSocketTicket(
     throw new Error("Your session has expired. Please sign in again.");
   }
 
-  let deviceToken: string | null = null;
-
-  if (typeof window !== "undefined") {
-    deviceToken = window.localStorage.getItem(DEVICE_TOKEN_KEY);
-  }
-
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     Authorization: `Bearer ${accessToken}`,
+    ...getStaffDeviceHeaders(),
   };
 
-  if (deviceToken) {
-    headers["x-bombay-device-token"] = deviceToken;
-  }
-
-  const response = await fetch(
-    `${API_URL}/staff/devices/ws-ticket`,
-    {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        branchId,
-        channel,
-      }),
-      cache: "no-store",
-    },
-  );
+  const response = await fetch(`${API_URL}/staff/devices/ws-ticket`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      branchId,
+      channel,
+    }),
+    cache: "no-store",
+  });
 
   let payload: WebSocketTicketResponse;
 
@@ -72,8 +59,7 @@ export async function createStaffWebSocketTicket(
     typeof payload.ticket !== "string"
   ) {
     throw new Error(
-      payload.message ??
-        "Unable to authorize the realtime connection.",
+      payload.message ?? "Unable to authorize the realtime connection.",
     );
   }
 

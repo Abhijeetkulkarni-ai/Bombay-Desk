@@ -1,8 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
-
+import { getStaffDeviceHeaders } from "@/lib/auth/staff-device-headers";
 const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL ??
-  "http://localhost:4000/api/v1"
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1"
 ).replace(/\/$/, "");
 
 /* -------------------------------------------------------------------------- */
@@ -155,15 +154,11 @@ async function getAccessToken(): Promise<string> {
   } = await supabase.auth.getSession();
 
   if (error) {
-    throw new Error(
-      error.message || "Unable to read your login session.",
-    );
+    throw new Error(error.message || "Unable to read your login session.");
   }
 
   if (!session?.access_token) {
-    throw new Error(
-      "Your login session has expired. Please login again.",
-    );
+    throw new Error("Your login session has expired. Please login again.");
   }
 
   return session.access_token;
@@ -184,12 +179,10 @@ async function apiRequest<T>(
 
     headers: {
       Accept: "application/json",
-
       "Content-Type": "application/json",
-
       ...(options.headers ?? {}),
-
       Authorization: `Bearer ${token}`,
+      ...getStaffDeviceHeaders(),
     },
   });
 
@@ -230,9 +223,7 @@ async function apiRequest<T>(
   };
 
   if (successResult?.success === false) {
-    throw new Error(
-      successResult.message ?? "POS request failed.",
-    );
+    throw new Error(successResult.message ?? "POS request failed.");
   }
 
   return result as T;
@@ -253,14 +244,11 @@ export async function getPOS(): Promise<POSData> {
 export async function createPOSOrder(
   payload: CreatePOSOrderPayload,
 ): Promise<POSOrderResponse> {
-  return apiRequest<POSOrderResponse>(
-    "/pos/orders",
-    {
-      method: "POST",
+  return apiRequest<POSOrderResponse>("/pos/orders", {
+    method: "POST",
 
-      body: JSON.stringify(payload),
-    },
-  );
+    body: JSON.stringify(payload),
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -270,23 +258,16 @@ export async function createPOSOrder(
 export async function completePOSPayment(
   orderId: string,
   payload: {
-    method:
-      | "cash"
-      | "card"
-      | "upi"
-      | "other";
+    method: "cash" | "card" | "upi" | "other";
 
     amount: number;
 
     reference?: string | null;
   },
 ): Promise<POSPaymentResponse> {
-  return apiRequest<POSPaymentResponse>(
-    `/pos/orders/${orderId}/payment`,
-    {
-      method: "POST",
+  return apiRequest<POSPaymentResponse>(`/pos/orders/${orderId}/payment`, {
+    method: "POST",
 
-      body: JSON.stringify(payload),
-    },
-  );
+    body: JSON.stringify(payload),
+  });
 }

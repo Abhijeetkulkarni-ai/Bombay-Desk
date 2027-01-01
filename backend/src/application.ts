@@ -19,6 +19,7 @@ import { shiftsRoutes } from "./routes/shifts.js";
 import { profileRoutes } from "./routes/profile.js";
 import { printAgentPairingRoutes } from "./routes/print-agent-pairing.js";
 import { staffRoutes } from "./routes/staff.js";
+import { staffDeviceRequestGuard } from "./routes/realtime/staff-device-request-auth.js";
 export function buildApp() {
   const app = Fastify({
     logger: true,
@@ -31,7 +32,7 @@ export function buildApp() {
 
   // Keep plugin registration before WebSocket-dependent routes.
   app.register(websocket);
-
+  app.addHook("preHandler", staffDeviceRequestGuard);
   app.get("/api/v1", async () => ({
     success: true,
     name: "Bombay Desk API",
