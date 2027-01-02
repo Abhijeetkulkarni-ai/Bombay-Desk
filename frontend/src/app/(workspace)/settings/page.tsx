@@ -1258,7 +1258,6 @@ export default function SettingsPage() {
             data={security}
             onChange={updateSecurity}
             disabled={saving}
-            isOwner={data?.role?.toLowerCase() === "owner"}
           />
         );
 

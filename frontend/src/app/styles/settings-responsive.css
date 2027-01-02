@@ -1,0 +1,66 @@
+/* Responsive settings workspace and navigation */
+/* ============================================================
+   16. RESPONSIVE LAYOUT AND SETTINGS SIDEBAR
+   ============================================================ */
+.settings-workspace .settings-sidebar {
+  width: 240px;
+  min-width: 0;
+  transition: width 200ms ease;
+}
+@media (min-width: 1024px) {
+  .settings-workspace .settings-sidebar[data-desktop-collapsed="true"] {
+    width: 56px;
+  }
+  .settings-workspace .settings-sidebar[data-desktop-collapsed="false"] {
+    width: 240px;
+  }
+}
+@media (max-width: 1023px) {
+  :root {
+    --page-padding-x: 20px;
+    --page-padding-y: 20px;
+    --card-padding: 22px;
+    --section-gap: 22px;
+  }
+  .settings-sidebar {
+    width: var(--sidebar-mobile-width);
+  }
+  .settings-workspace .settings-sidebar {
+    width: 56px;
+  }
+  .settings-workspace .settings-sidebar[data-mobile-open="true"] {
+    width: 280px;
+  }
+}
+@media (max-width: 639px) {
+  :root {
+    --page-padding-x: 16px;
+    --page-padding-y: 16px;
+    --card-padding: 16px;
+    --card-gap: 14px;
+    --section-gap: 20px;
+    --field-gap: 16px;
+  }
+  .settings-workspace {
+    --card-padding: 15px;
+    --page-padding-x: 14px;
+    --page-padding-y: 16px;
+  }
+  .settings-page-header {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: var(--space-4);
+  }
+  .settings-page-title {
+    font-size: var(--text-xl);
+  }
+  .settings-card {
+    padding: 15px;
+  }
+  .settings-toolbar {
+    padding-inline: 12px;
+  }
+  .settings-toolbar h1 {
+    font-size: 14px;
+  }
+}

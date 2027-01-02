@@ -1,0 +1,174 @@
+/* Bombay Desk — theme tokens and Tailwind theme mapping */
+/* ============================================================
+   1. DESIGN TOKENS — CHANGE DESIGN VALUES HERE
+   ============================================================ */
+
+:root {
+  color-scheme: dark;
+
+  --bg: #121316;
+  --surface: #1A1C21;
+  --surface-raised: #22252B;
+  --surface-hover: #2C3038;
+  --border: #343740;
+  --border-strong: #50535D;
+  --ink: #F4F3EF;
+  --ink-secondary: #D8D7D2;
+  --muted: #9A9CA3;
+  --subtle: #777A83;
+  --accent: #D95338;
+  --accent-hover: #E66A50;
+  --accent-soft: #3A211D;
+  --accent-foreground: #FFFFFF;
+  --ok: #62B887;
+  --warn: #E5B85C;
+  --err: #F07870;
+  --status-online-bg: #1D3028;
+  --status-warning-bg: #342B1B;
+  --status-offline-bg: #382321;
+
+  --font-sans: var(--font-ui, system-ui), sans-serif;
+  --font-mono: var(--font-code, Consolas), monospace;
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13.5px;
+  --text-base: 15px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 26px;
+  --text-3xl: 32px;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --leading-tight: 1.2;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.65;
+
+  --radius-none: 0px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+  --radius-full: 9999px;
+  --radius-control: var(--radius-md);
+  --radius-button: var(--radius-md);
+  --radius-input: var(--radius-md);
+  --radius-card: var(--radius-xl);
+  --radius-panel: var(--radius-2xl);
+  --radius-badge: var(--radius-full);
+
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  --sidebar-width: 240px;
+  --sidebar-mobile-width: 280px;
+  --content-max-width: 1440px;
+  --page-padding-x: 32px;
+  --page-padding-y: 28px;
+  --card-padding: 28px;
+  --card-gap: 20px;
+  --section-gap: 28px;
+  --field-gap: 20px;
+
+  --control-height: 44px;
+  --button-height: 44px;
+  --button-height-sm: 36px;
+  --button-height-lg: 48px;
+  --switch-width: 44px;
+  --switch-height: 24px;
+  --icon-button-size: 40px;
+  --touch-target: 48px;
+  --row-height: 52px;
+  --border-width: 1px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --transition-fast: 120ms ease;
+  --transition-normal: 180ms ease;
+
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--ink);
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-foreground);
+  --secondary: var(--surface-raised);
+  --secondary-foreground: var(--ink);
+  --muted-foreground: var(--muted);
+  --input: var(--border);
+  --ring: var(--accent);
+  --destructive: var(--err);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #F6F4EF;
+  --surface: #ffffff;
+  --surface-raised: #EEECE6;
+  --surface-hover: #E7E4DC;
+  --border: #DCD9D1;
+  --border-strong: #B9B5AC;
+  --ink: #202124;
+  --ink-secondary: #393B40;
+  --muted: #65676E;
+  --subtle: #777A83;
+  --accent: #C84B31;
+  --accent-hover: #A83E2A;
+  --accent-soft: #F7E7E1;
+  --accent-foreground: #ffffff;
+  --ok: #26734D;
+  --warn: #8B641F;
+  --err: #B3261E;
+  --status-online-bg: #E3F0E8;
+  --status-warning-bg: #F5EEDB;
+  --status-offline-bg: #F6E5E3;
+}
+
+body {
+  font-variant-numeric: tabular-nums;
+}
+/* ============================================================
+   3. TAILWIND THEME MAPPING
+   ============================================================ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--surface-raised);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+}

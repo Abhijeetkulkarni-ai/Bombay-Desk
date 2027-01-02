@@ -1,0 +1,32 @@
+/* Responsive application workspace and sidebar */
+@media (max-width: 1023px) {
+  .app-sidebar,
+  .app-sidebar[data-collapsed="true"] {
+    width: 270px;
+    transform: translateX(-100%);
+  }
+  .app-sidebar[data-mobile-open="true"] {
+    transform: translateX(0);
+  }
+}
+@media (max-width: 639px) {
+  .app-page-header,
+  .app-section-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .app-page-header {
+    gap: var(--space-3);
+  }
+  .app-page-title {
+    font-size: var(--text-xl);
+  }
+  .app-card,
+  .app-panel {
+    border-radius: var(--radius-card);
+  }
+  .app-toolbar {
+    padding-inline: var(--space-3);
+  }
+}
+

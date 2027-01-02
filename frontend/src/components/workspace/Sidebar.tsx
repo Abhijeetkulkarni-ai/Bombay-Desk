@@ -192,6 +192,11 @@ export default function Sidebar({
 
   const [data, setData] = useState<SidebarData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   const profileRef = useRef<HTMLDivElement>(null);
@@ -598,7 +603,11 @@ export default function Sidebar({
         >
           <button
             type="button"
-            disabled={loading || !data?.branches?.length}
+            disabled={
+              !hydrated ||
+              Boolean(loading) ||
+              !Boolean(data?.branches?.length)
+            }
             onClick={() => setBranchOpen((value) => !value)}
             title={
               collapsed

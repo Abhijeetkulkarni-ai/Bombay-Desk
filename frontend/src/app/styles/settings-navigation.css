@@ -1,0 +1,16 @@
+/* Horizontal settings navigation */
+/* Horizontal settings navigation */
+.settings-subnav {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--ink);
+}

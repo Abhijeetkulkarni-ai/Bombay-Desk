@@ -466,9 +466,12 @@ export default function DashboardClient() {
         )}
 
         {/* PAGE HEADER */}
-        <section className="app-page-header ">
-          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end border-b border-color-red">
-            <div className="min-w-0">
+
+        <section className="app-page-header w-full">
+          <div className="flex w-full flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+
+            {/* LEFT: PAGE INFORMATION */}
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
                 <span>Operations overview</span>
                 <span className="h-1 w-1 rounded-full bg-[var(--muted)]" />
@@ -488,40 +491,52 @@ export default function DashboardClient() {
                   <span className="h-2 w-2 rounded-full bg-[var(--ok)]" />
                   {branchName} · POS
                 </div>
+
                 {today && (
                   <span className="flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
-                    <Clock3 size={13} /> {today}
+                    <Clock3 size={13} />
+                    {today}
                   </span>
                 )}
+
                 <span className="text-[11px]">
-                  {online ? <Status type="ok">Synced</Status> : <Status type="warn">Offline</Status>}
+                  {online ? (
+                    <Status type="ok">Synced</Status>
+                  ) : (
+                    <Status type="warn">Offline</Status>
+                  )}
                 </span>
               </div>
             </div>
 
-            <div className="flex shrink-0 flex-wrap gap-4">
-
-
+            {/* RIGHT: ACTION BUTTONS */}
+            <div className="flex shrink-0 flex-wrap items-center gap-2 lg:ml-auto lg:justify-end">
               <Link
                 href="/pos"
-                className="app-button inline-flex items-center gap-2"
-                style={{ background: "var(--accent)", color: "#fff", borderColor: "var(--accent)" }}
+                className="app-button inline-flex items-center justify-center gap-1.5 !px-3 !py-2 !text-xs"
+                style={{
+                  background: "var(--accent)",
+                  color: "#fff",
+                  borderColor: "var(--accent)",
+                }}
               >
-                <Plus size={16} />
+                <Plus size={14} />
                 New order
               </Link>
 
               <button
                 type="button"
                 onClick={() => setZOpen(true)}
-                className="app-button inline-flex items-center gap-2"
+                className="app-button inline-flex items-center justify-center gap-1.5 !px-3 !py-2 !text-xs"
               >
-                <FileText size={15} />
+                <FileText size={13} />
                 Close shift · Z-Report
               </button>
             </div>
+
           </div>
         </section>
+
 
         {/* SHIFT BAR + LEGEND */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -711,8 +726,9 @@ export default function DashboardClient() {
           </Card>
         </div>
 
-        {/* TABLES + QUICK ACTIONS (LIVE) */}
-        <section className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.75fr)]">
+
+        {/*
+         <section className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.75fr)]">
           <Card>
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
@@ -764,19 +780,8 @@ export default function DashboardClient() {
             </div>
           </Card>
 
-          <Card raised>
-            <p className="app-muted text-xs font-semibold uppercase tracking-wider">Quick actions</p>
-            <h2 className="app-section-title mt-2">Run your restaurant.</h2>
-            <p className="app-section-description mt-2">Jump directly into the tools you use most.</p>
 
-            <div className="mt-6 space-y-2">
-              <QuickAction href="/pos" icon={ShoppingCart} title="New order" description="Start a dine-in, takeaway or delivery order" />
-              <QuickAction href="/tables" icon={Table2} title="Manage tables" description="Check availability and reservations" />
-              <QuickAction href="/orders" icon={Clock3} title="View orders" description="Track current and completed orders" />
-              <QuickAction href="/menu" icon={Utensils} title="Manage menu" description="Update dishes, prices and availability" />
-            </div>
-          </Card>
-        </section>
+        </section> */}
 
         {/* TENDER / CHANNELS / MOVERS */}
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
@@ -907,66 +912,7 @@ export default function DashboardClient() {
           </Card>
         </div>
 
-        {/* WORKSPACE + SYSTEM */}
-        <section className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(300px,0.75fr)]">
-          <Card>
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 items-center gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
-                  <ChefHat size={22} />
-                </div>
-                <div className="min-w-0">
-                  <p className="app-muted text-xs font-semibold uppercase tracking-wider">Workspace</p>
-                  <h2 className="mt-1 truncate text-xl font-semibold text-[var(--ink)]">{restaurantName}</h2>
-                  <p className="app-muted mt-1 text-xs">
-                    {restaurantType} · {branchName}
-                  </p>
-                </div>
-              </div>
-              <Link href="/settings" className="app-button inline-flex w-fit shrink-0 items-center gap-2">
-                <Settings2 size={15} />
-                Restaurant settings
-              </Link>
-            </div>
 
-            <div className="mt-6 grid gap-3 sm:grid-cols-3">
-              <InfoCard label="Restaurant" value={restaurantName} />
-              <InfoCard label="Branch" value={branchName} />
-              <InfoCard label="Your role" value={formatRole(role)} />
-            </div>
-          </Card>
-
-          <Card>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="app-muted text-xs font-semibold uppercase tracking-wider">System</p>
-                <h2 className="app-section-title mt-2">System status</h2>
-              </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
-                <RefreshCw size={17} />
-              </div>
-            </div>
-
-            <div className="mt-6 space-y-3">
-              <SystemRow label="Authentication" value="Connected" />
-              <SystemRow label="Restaurant" value={dashboard?.restaurant ? "Connected" : "Missing"} />
-              <SystemRow label="Branch" value={dashboard?.branch ? "Connected" : "Not configured"} />
-              <SystemRow label="Dashboard API" value={online ? "Online" : "Offline"} />
-              <SystemRow label="Z-Report API" value="Connected" />
-            </div>
-
-            <details className="mt-4 text-[10px] text-[var(--muted)]">
-              <summary className="cursor-pointer select-none">
-                {PENDING_ENDPOINTS.length} endpoints pending
-              </summary>
-              <ul className="mt-2 space-y-1 font-mono">
-                {PENDING_ENDPOINTS.map((e) => (
-                  <li key={e}>{e}</li>
-                ))}
-              </ul>
-            </details>
-          </Card>
-        </section>
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] py-4 text-[10px] text-[var(--muted)]">
           <span>Bombay Desk · Operations</span>

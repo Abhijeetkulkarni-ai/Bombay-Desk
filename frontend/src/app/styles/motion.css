@@ -1,0 +1,103 @@
+/* Theme transitions, reduced-motion support and keyframes */
+/* Theme transitions */
+body,
+.app-workspace,
+.app-sidebar-header,
+.app-sidebar-footer,
+.app-toolbar,
+.app-main,
+.app-content,
+.app-card,
+.app-panel,
+.app-sidebar-item,
+.app-button,
+.app-icon-button,
+.app-control,
+.app-table-wrapper,
+.app-table,
+.app-list-row,
+.app-status {
+  transition:
+    background-color 250ms ease,
+    color 250ms ease,
+    border-color 250ms ease,
+    box-shadow 250ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes auth-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@keyframes auth-shake {
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+@keyframes auth-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes auth-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes box-pop {
+  from {
+    transform: scale(0.5) rotate(-25deg);
+  }
+}
+@keyframes wave {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes caption-in {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+@keyframes success-reveal {
+  from {
+    clip-path: circle(0 at 50% 60%);
+  }
+  to {
+    clip-path: circle(150% at 50% 60%);
+  }
+}
+@keyframes confetti {
+  10% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(100vh) rotate(720deg);
+  }
+}
+@keyframes countdown {
+  from {
+    transform: scaleX(0);
+  }
+}
