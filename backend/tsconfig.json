@@ -14,8 +14,7 @@
   },
   "include": [
     "src/**/*.ts",
-    "api/**/*.ts"
-, "../frontend/src/lib/auth/staff-device-headers.ts"  ],
+    "api/**/*.ts" ],
   "exclude": [
     "node_modules",
     "dist"

@@ -1,4 +1,3 @@
-
 import { createHash } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { createClient } from "@supabase/supabase-js";
@@ -72,6 +71,7 @@ function getRoutePath(request: FastifyRequest): string {
 
 function isBootstrapRoute(path: string): boolean {
   return (
+    path === "/" ||
     path === "/staff/cashiers/login" ||
     path === "/staff/cashiers/activate" ||
     path === "/staff/cashiers/reset-pin" ||
@@ -310,10 +310,7 @@ export async function staffDeviceRequestGuard(
     .eq("is_active", true);
 
   if (membershipError) {
-    request.log.error(
-      membershipError,
-      "Device guard membership lookup failed",
-    );
+    request.log.error(membershipError, "Device guard membership lookup failed");
 
     return reply.code(503).send({
       success: false,
@@ -340,10 +337,7 @@ export async function staffDeviceRequestGuard(
     .in("restaurant_id", restaurantIds);
 
   if (settingsError) {
-    request.log.error(
-      settingsError,
-      "Device security setting lookup failed",
-    );
+    request.log.error(settingsError, "Device security setting lookup failed");
 
     return reply.code(503).send({
       success: false,
@@ -396,21 +390,19 @@ export async function staffDeviceRequestGuard(
     });
   }
 
-  const deviceTokenHash =
-    `\\x${createHash("sha256").update(deviceToken, "utf8").digest("hex")}`;
+  const deviceTokenHash = `\\x${createHash("sha256").update(deviceToken, "utf8").digest("hex")}`;
 
-  const { data: validationData, error: validationError } =
-    await supabase.rpc("validate_staff_device_session_v1", {
+  const { data: validationData, error: validationError } = await supabase.rpc(
+    "validate_staff_device_session_v1",
+    {
       p_user_id: user.id,
       p_session_id: sessionId,
       p_device_token_hash: deviceTokenHash,
-    });
+    },
+  );
 
   if (validationError) {
-    request.log.error(
-      validationError,
-      "Device session validation failed",
-    );
+    request.log.error(validationError, "Device session validation failed");
 
     return reply.code(503).send({
       success: false,

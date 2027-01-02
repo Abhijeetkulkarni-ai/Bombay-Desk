@@ -1009,7 +1009,10 @@ export async function posRoutes(app: FastifyInstance) {
         restaurant.id,
       );
 
-      const branchId = query.branch_id?.trim() || assignedBranches[0].id;
+      const branchId =
+        query.branch_id?.trim() ||
+        request.staffDeviceContext?.branchId ||
+        assignedBranches[0].id;
 
       await verifyUserBranchAccess(user.id, restaurant.id, branchId);
 

@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
-
+import { getStaffDeviceHeaders } from "@/lib/auth/staff-device-headers";
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1"
 ).replace(/\/$/, "");
@@ -176,6 +176,7 @@ async function getHeaders(hasBody: boolean): Promise<HeadersInit> {
     Accept: "application/json",
     ...(hasBody ? { "Content-Type": "application/json" } : {}),
     Authorization: `Bearer ${session.access_token}`,
+    ...getStaffDeviceHeaders(),
   };
 }
 
@@ -503,16 +504,13 @@ export async function createFloorObject(
     throw new Error("branch_id is required.");
   }
 
-  const response = await request<ApiResponse<FloorObject>>(
-    "/floor-objects",
-    {
-      method: "POST",
-      body: JSON.stringify({
-        ...input,
-        branch_id: branchId,
-      }),
-    },
-  );
+  const response = await request<ApiResponse<FloorObject>>("/floor-objects", {
+    method: "POST",
+    body: JSON.stringify({
+      ...input,
+      branch_id: branchId,
+    }),
+  });
 
   return response.data;
 }
@@ -532,9 +530,7 @@ export async function updateFloorObject(
   return response.data;
 }
 
-export async function deleteFloorObject(
-  objectId: string,
-): Promise<void> {
+export async function deleteFloorObject(objectId: string): Promise<void> {
   await request<ApiResponse<null>>(
     `/floor-objects/${encodeURIComponent(objectId)}`,
     {
